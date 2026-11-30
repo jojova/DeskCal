@@ -1,0 +1,369 @@
+use crate::db::Database;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use keyring::Entry;
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use url::Url;
+
+const KEYRING_SERVICE: &str = "com.deskcal.app";
+const KEYRING_REFRESH_USER: &str = "google_refresh_token";
+const KEYRING_SECRET_USER: &str = "google_client_secret";
+const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthStatus {
+    pub signed_in: bool,
+    pub has_client_id: bool,
+    pub client_id: Option<String>,
+}
+
+struct CachedAccessToken {
+    token: String,
+    expires_at: Instant,
+}
+
+pub struct AuthManager {
+    access_token: Mutex<Option<CachedAccessToken>>,
+    http: reqwest::Client,
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    expires_in: Option<u64>,
+    refresh_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TokenErrorResponse {
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+impl AuthManager {
+    pub fn new() -> Self {
+        Self {
+            access_token: Mutex::new(None),
+            http: reqwest::Client::new(),
+        }
+    }
+
+    pub fn http_client(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub fn get_status(&self, db: &Database) -> Result<AuthStatus, String> {
+        let client_id = db.get_config("google_client_id")?;
+        let has_client_id = client_id.as_ref().is_some_and(|s| !s.trim().is_empty());
+        let signed_in = get_keyring_secret(KEYRING_REFRESH_USER)?.is_some();
+        Ok(AuthStatus {
+            signed_in,
+            has_client_id,
+            client_id,
+        })
+    }
+
+    pub fn save_oauth_credentials(
+        &self,
+        db: &Database,
+        client_id: &str,
+        client_secret: Option<&str>,
+    ) -> Result<(), String> {
+        let trimmed_id = client_id.trim();
+        if trimmed_id.is_empty() {
+            return Err("Google OAuth Client ID cannot be empty.".to_string());
+        }
+        db.set_config("google_client_id", trimmed_id)?;
+
+        if let Some(secret) = client_secret {
+            let trimmed_secret = secret.trim();
+            if trimmed_secret.is_empty() {
+                delete_keyring_secret(KEYRING_SECRET_USER)?;
+            } else {
+                set_keyring_secret(KEYRING_SECRET_USER, trimmed_secret)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn sign_out(&self, db: &Database) -> Result<(), String> {
+        delete_keyring_secret(KEYRING_REFRESH_USER)?;
+        if let Ok(mut guard) = self.access_token.lock() {
+            *guard = None;
+        }
+        db.clear_google_data()?;
+        db.delete_config("last_sync_at")?;
+        Ok(())
+    }
+
+    pub async fn sign_in_loopback<F>(&self, db: &Database, open_browser: F) -> Result<(), String>
+    where
+        F: FnOnce(&str) -> Result<(), String>,
+    {
+        let client_id = db
+            .get_config("google_client_id")?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| "Please enter your Google OAuth Client ID in Settings first.".to_string())?;
+        let client_secret = get_keyring_secret(KEYRING_SECRET_USER)?;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|e| format!("Failed to bind local OAuth callback port: {e}"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| format!("Failed to read callback port: {e}"))?
+            .port();
+        let redirect_uri = format!("http://127.0.0.1:{port}/callback");
+
+        let code_verifier = random_base64url(32);
+        let code_challenge = pkce_challenge(&code_verifier);
+        let expected_state = random_base64url(16);
+
+        let mut auth_url = Url::parse(GOOGLE_AUTH_URL).map_err(|e| e.to_string())?;
+        auth_url
+            .query_pairs_mut()
+            .append_pair("client_id", &client_id)
+            .append_pair("redirect_uri", &redirect_uri)
+            .append_pair("response_type", "code")
+            .append_pair("scope", CALENDAR_SCOPE)
+            .append_pair("code_challenge", &code_challenge)
+            .append_pair("code_challenge_method", "S256")
+            .append_pair("access_type", "offline")
+            .append_pair("prompt", "consent")
+            .append_pair("state", &expected_state);
+
+        open_browser(auth_url.as_str())?;
+
+        // Wait up to 3 minutes for the browser redirect
+        let code = tokio::time::timeout(
+            Duration::from_secs(180),
+            accept_oauth_callback(&listener, &expected_state),
+        )
+        .await
+        .map_err(|_| "Google sign-in timed out after 3 minutes.".to_string())??;
+
+        // Exchange authorization code for tokens
+        let mut form = vec![
+            ("client_id", client_id.as_str()),
+            ("code", code.as_str()),
+            ("code_verifier", code_verifier.as_str()),
+            ("grant_type", "authorization_code"),
+            ("redirect_uri", redirect_uri.as_str()),
+        ];
+        if let Some(ref secret) = client_secret {
+            form.push(("client_secret", secret.as_str()));
+        }
+
+        let resp = self
+            .http
+            .post(GOOGLE_TOKEN_URL)
+            .form(&form)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to contact Google token endpoint: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let err_text = resp.text().await.unwrap_or_default();
+            if let Ok(parsed) = serde_json::from_str::<TokenErrorResponse>(&err_text) {
+                return Err(format!(
+                    "Google OAuth error ({status}): {}",
+                    parsed.error_description.or(parsed.error).unwrap_or(err_text)
+                ));
+            }
+            return Err(format!("Google OAuth token exchange failed ({status}): {err_text}"));
+        }
+
+        let tokens: TokenResponse = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse token response: {e}"))?;
+
+        if let Some(refresh_token) = tokens.refresh_token {
+            set_keyring_secret(KEYRING_REFRESH_USER, &refresh_token)?;
+        }
+
+        let ttl = tokens.expires_in.unwrap_or(3600).saturating_sub(60);
+        if let Ok(mut guard) = self.access_token.lock() {
+            *guard = Some(CachedAccessToken {
+                token: tokens.access_token,
+                expires_at: Instant::now() + Duration::from_secs(ttl),
+            });
+        }
+
+        Ok(())
+    }
+
+    pub async fn get_valid_access_token(&self, db: &Database) -> Result<String, String> {
+        if let Ok(guard) = self.access_token.lock() {
+            if let Some(cached) = guard.as_ref() {
+                if Instant::now() < cached.expires_at {
+                    return Ok(cached.token.clone());
+                }
+            }
+        }
+
+        let client_id = db
+            .get_config("google_client_id")?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| "Google OAuth Client ID is not configured.".to_string())?;
+        let refresh_token = get_keyring_secret(KEYRING_REFRESH_USER)?
+            .ok_or_else(|| "Not signed in to Google Calendar.".to_string())?;
+        let client_secret = get_keyring_secret(KEYRING_SECRET_USER)?;
+
+        let mut form = vec![
+            ("client_id", client_id.as_str()),
+            ("refresh_token", refresh_token.as_str()),
+            ("grant_type", "refresh_token"),
+        ];
+        if let Some(ref secret) = client_secret {
+            form.push(("client_secret", secret.as_str()));
+        }
+
+        let resp = self
+            .http
+            .post(GOOGLE_TOKEN_URL)
+            .form(&form)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to refresh Google token: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("Token refresh failed ({status}): {body}"));
+        }
+
+        let tokens: TokenResponse = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse refresh token response: {e}"))?;
+
+        let ttl = tokens.expires_in.unwrap_or(3600).saturating_sub(60);
+        if let Ok(mut guard) = self.access_token.lock() {
+            *guard = Some(CachedAccessToken {
+                token: tokens.access_token.clone(),
+                expires_at: Instant::now() + Duration::from_secs(ttl),
+            });
+        }
+
+        Ok(tokens.access_token)
+    }
+}
+
+async fn accept_oauth_callback(
+    listener: &TcpListener,
+    expected_state: &str,
+) -> Result<String, String> {
+    let (mut stream, _) = listener
+        .accept()
+        .await
+        .map_err(|e| format!("Failed to accept OAuth callback: {e}"))?;
+
+    let mut buf = [0u8; 4096];
+    let n = stream
+        .read(&mut buf)
+        .await
+        .map_err(|e| format!("Failed to read OAuth callback request: {e}"))?;
+    let req_str = String::from_utf8_lossy(&buf[..n]);
+    let first_line = req_str.lines().next().unwrap_or("");
+    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+
+    let parsed = Url::parse(&format!("http://127.0.0.1{path}"))
+        .map_err(|e| format!("Invalid callback URL: {e}"))?;
+
+    let mut code: Option<String> = None;
+    let mut state: Option<String> = None;
+    let mut error: Option<String> = None;
+
+    for (k, v) in parsed.query_pairs() {
+        match k.as_ref() {
+            "code" => code = Some(v.into_owned()),
+            "state" => state = Some(v.into_owned()),
+            "error" => error = Some(v.into_owned()),
+            _ => {}
+        }
+    }
+
+    let (status_line, body_html, result) = if let Some(err) = error {
+        (
+            "HTTP/1.1 400 Bad Request",
+            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Sign-in cancelled</h2><p>You can close this window and return to DeskCal.</p></body></html>",
+            Err(format!("Google sign-in returned error: {err}")),
+        )
+    } else if state.as_deref() != Some(expected_state) {
+        (
+            "HTTP/1.1 400 Bad Request",
+            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Invalid OAuth state</h2><p>Please try signing in again from DeskCal.</p></body></html>",
+            Err("OAuth state mismatch.".to_string()),
+        )
+    } else if let Some(c) = code {
+        (
+            "HTTP/1.1 200 OK",
+            "<html><body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem'><h2>DeskCal connected!</h2><p>You can close this browser tab and return to your desktop.</p></body></html>",
+            Ok(c),
+        )
+    } else {
+        (
+            "HTTP/1.1 400 Bad Request",
+            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Missing authorization code</h2></body></html>",
+            Err("Missing authorization code in OAuth callback.".to_string()),
+        )
+    };
+
+    let response = format!(
+        "{status_line}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_html}",
+        body_html.len()
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+    let _ = stream.shutdown().await;
+
+    result
+}
+
+fn random_base64url(num_bytes: usize) -> String {
+    let mut bytes = vec![0u8; num_bytes];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn pkce_challenge(verifier: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(verifier.as_bytes());
+    URL_SAFE_NO_PAD.encode(hasher.finalize())
+}
+
+fn set_keyring_secret(account: &str, secret: &str) -> Result<(), String> {
+    let entry = Entry::new(KEYRING_SERVICE, account)
+        .map_err(|e| format!("Keyring entry error: {e}"))?;
+    entry
+        .set_password(secret)
+        .map_err(|e| format!("Failed to save secret to Windows Credential Manager: {e}"))
+}
+
+fn get_keyring_secret(account: &str) -> Result<Option<String>, String> {
+    let entry = Entry::new(KEYRING_SERVICE, account)
+        .map_err(|e| format!("Keyring entry error: {e}"))?;
+    match entry.get_password() {
+        Ok(val) => Ok(Some(val)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("Failed to read Windows Credential Manager: {e}")),
+    }
+}
+
+fn delete_keyring_secret(account: &str) -> Result<(), String> {
+    let entry = Entry::new(KEYRING_SERVICE, account)
+        .map_err(|e| format!("Keyring entry error: {e}"))?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("Failed to remove secret from Windows Credential Manager: {e}")),
+    }
+}

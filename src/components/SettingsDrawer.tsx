@@ -1,14 +1,29 @@
-import React from "react";
-import { RefreshCw, X } from "lucide-react";
-import { DeskCalSettings, MonitorInfo, WallpaperStatus } from "../types/calendar";
+import React, { useState } from "react";
+import { Calendar, LogIn, LogOut, RefreshCw, Upload, X } from "lucide-react";
+import {
+  AuthStatus,
+  CalendarInfo,
+  DeskCalSettings,
+  MonitorInfo,
+  WallpaperStatus,
+} from "../types/calendar";
 
 interface SettingsDrawerProps {
   settings: DeskCalSettings;
   monitors: MonitorInfo[];
   status: WallpaperStatus;
+  authStatus: AuthStatus;
+  calendars: CalendarInfo[];
+  lastSyncAt: string | null;
+  syncing: boolean;
   onUpdate: (patch: Partial<DeskCalSettings>) => void;
   onSelectMonitor: (index: number) => void;
   onReattach: () => void;
+  onSaveOAuth: (clientId: string, clientSecret?: string) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
+  onGoogleSignOut: () => Promise<void>;
+  onSyncNow: () => Promise<void>;
+  onToggleCalendar: (calendarId: string, selected: boolean) => Promise<void>;
   onClose: () => void;
 }
 
@@ -16,11 +31,74 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   settings,
   monitors,
   status,
+  authStatus,
+  calendars,
+  lastSyncAt,
+  syncing,
   onUpdate,
   onSelectMonitor,
   onReattach,
+  onSaveOAuth,
+  onGoogleSignIn,
+  onGoogleSignOut,
+  onSyncNow,
+  onToggleCalendar,
   onClose,
 }) => {
+  const [clientId, setClientId] = useState(authStatus.clientId ?? "");
+  const [clientSecret, setClientSecret] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAuthError(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const creds = parsed.installed ?? parsed.web ?? parsed;
+      if (!creds.client_id) {
+        setAuthError("Could not find 'client_id' in that JSON file.");
+        return;
+      }
+      setClientId(creds.client_id);
+      if (creds.client_secret) {
+        setClientSecret(creds.client_secret);
+      }
+      await onSaveOAuth(creds.client_id, creds.client_secret);
+    } catch (err) {
+      setAuthError(`Invalid JSON file: ${String(err)}`);
+    }
+  };
+
+  const handleConnect = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      if (clientId.trim()) {
+        await onSaveOAuth(clientId.trim(), clientSecret.trim() || undefined);
+      }
+      await onGoogleSignIn();
+    } catch (err) {
+      setAuthError(String(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await onGoogleSignOut();
+    } catch (err) {
+      setAuthError(String(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
@@ -28,7 +106,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-80 flex-col border-l border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl overflow-y-auto"
+        className="flex h-full w-88 flex-col border-l border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-sm font-semibold tracking-wide">DeskCal Settings</h2>
@@ -42,6 +120,120 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         </div>
 
         <div className="space-y-5 text-xs">
+          {/* Google Calendar Integration */}
+          <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white/90">
+                <Calendar className="h-3.5 w-3.5 text-sky-400" />
+                Google Calendar
+              </span>
+              <span
+                className={`text-[11px] font-semibold ${
+                  authStatus.signedIn ? "text-emerald-400" : "text-white/50"
+                }`}
+              >
+                {authStatus.signedIn ? "Connected" : "Not signed in"}
+              </span>
+            </div>
+
+            {!authStatus.signedIn ? (
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  placeholder="Google OAuth Client ID"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                />
+                <input
+                  type="password"
+                  placeholder="Client Secret (optional / from JSON)"
+                  value={clientSecret}
+                  onChange={(e) => setClientSecret(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                />
+
+                <div className="flex gap-2">
+                  <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10">
+                    <Upload className="h-3 w-3" />
+                    Import JSON
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportJson}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={authBusy || !clientId.trim()}
+                    onClick={handleConnect}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                  >
+                    <LogIn className="h-3 w-3" />
+                    {authBusy ? "Waiting..." : "Sign In"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {lastSyncAt && (
+                  <p className="text-[11px] text-white/55">
+                    Last synced: {new Date(lastSyncAt).toLocaleTimeString()}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => onSyncNow().catch((e) => setAuthError(String(e)))}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} />
+                    {syncing ? "Syncing..." : "Sync Now"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={handleSignOut}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    Sign Out
+                  </button>
+                </div>
+
+                {calendars.length > 0 && (
+                  <div className="pt-1 space-y-1.5 max-h-36 overflow-y-auto">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                      Visible Calendars
+                    </p>
+                    {calendars.map((cal) => (
+                      <label
+                        key={cal.id}
+                        className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={cal.selected}
+                          onChange={(e) => onToggleCalendar(cal.id, e.target.checked)}
+                          className="accent-sky-400"
+                        />
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: cal.backgroundColor }}
+                        />
+                        <span className="truncate text-[11px] text-white/85">{cal.summary}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {authError && <p className="text-[11px] text-rose-400 leading-snug">{authError}</p>}
+          </div>
+
           {/* Desktop Attachment Status */}
           <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2">
             <div className="flex items-center justify-between">

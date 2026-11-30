@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, Plus, Settings } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Settings } from "lucide-react";
 import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import {
+  AuthStatus,
   CalendarEvent,
+  CalendarInfo,
   DeskCalSettings,
+  EventInput,
   MonitorInfo,
   WallpaperStatus,
 } from "./types/calendar";
 import { buildMonthGrid, toIsoDate } from "./utils/calendar";
 
 const SETTINGS_KEY = "deskcal.settings.v1";
-const EVENTS_KEY = "deskcal.events.v1";
 
 const DEFAULT_SETTINGS: DeskCalSettings = {
   leftMargin: 210,
@@ -38,21 +40,19 @@ function loadSettings(): DeskCalSettings {
   }
 }
 
-function loadEvents(): CalendarEvent[] {
-  try {
-    const raw = localStorage.getItem(EVENTS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
-
 export default function App() {
   const [now, setNow] = useState(() => new Date());
   const [viewDate, setViewDate] = useState(() => new Date());
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);
-  const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [calendars, setCalendars] = useState<CalendarInfo[]>([]);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>({
+    signedIn: false,
+    hasClientId: false,
+  });
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [status, setStatus] = useState<WallpaperStatus>({
     attached: false,
@@ -65,22 +65,35 @@ export default function App() {
   const [modalDate, setModalDate] = useState<string | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
+  const refreshData = useCallback(async () => {
+    try {
+      const [evList, calList, auth, syncTime] = await Promise.all([
+        invoke<CalendarEvent[]>("list_events"),
+        invoke<CalendarInfo[]>("list_calendars"),
+        invoke<AuthStatus>("get_auth_status"),
+        invoke<string | null>("get_last_sync"),
+      ]);
+      setEvents(evList);
+      setCalendars(calList);
+      setAuthStatus(auth);
+      setLastSyncAt(syncTime);
+    } catch {
+      // Ignore outside Tauri runtime
+    }
+  }, []);
+
   // Keep "today" fresh across midnight
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
 
-  // Persist settings & events
+  // Persist UI settings
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   }, [settings]);
 
-  useEffect(() => {
-    localStorage.setItem(EVENTS_KEY, JSON.stringify(events));
-  }, [events]);
-
-  // Connect to Tauri Win32 backend
+  // Connect to Tauri Win32 & SQLite/Google backend
   useEffect(() => {
     invoke<WallpaperStatus>("get_wallpaper_status")
       .then(setStatus)
@@ -89,7 +102,9 @@ export default function App() {
       .then(setMonitors)
       .catch(() => {});
 
-    const unlistenPromise = listen<WallpaperStatus>("wallpaper-status", (event) => {
+    refreshData();
+
+    const unlistenStatus = listen<WallpaperStatus>("wallpaper-status", (event) => {
       setStatus(event.payload);
       if (!event.payload.editMode) {
         setSettingsOpen(false);
@@ -98,10 +113,15 @@ export default function App() {
       }
     });
 
+    const unlistenEvents = listen("events-updated", () => {
+      refreshData();
+    });
+
     return () => {
-      unlistenPromise.then((unlisten) => unlisten());
+      unlistenStatus.then((fn) => fn());
+      unlistenEvents.then((fn) => fn());
     };
-  }, []);
+  }, [refreshData]);
 
   // Press Esc in Edit Mode to return to Wallpaper Mode
   useEffect(() => {
@@ -147,20 +167,38 @@ export default function App() {
     year: "numeric",
   });
 
-  const handleSaveEvent = (data: Omit<CalendarEvent, "id">, id?: string) => {
-    if (id) {
-      setEvents((prev) => prev.map((ev) => (ev.id === id ? { ...data, id } : ev)));
+  const handleSaveEvent = async (input: EventInput, existing?: CalendarEvent | null) => {
+    if (existing) {
+      await invoke("update_calendar_event", {
+        eventId: existing.id,
+        input,
+      });
     } else {
-      setEvents((prev) => [...prev, { ...data, id: crypto.randomUUID() }]);
+      await invoke("create_calendar_event", { input });
     }
+    await refreshData();
     setModalDate(null);
     setEditingEvent(null);
   };
 
-  const handleDeleteEvent = (id: string) => {
-    setEvents((prev) => prev.filter((ev) => ev.id !== id));
+  const handleDeleteEvent = async (ev: CalendarEvent) => {
+    await invoke("delete_calendar_event", {
+      calendarId: ev.calendarId,
+      eventId: ev.id,
+    });
+    await refreshData();
     setModalDate(null);
     setEditingEvent(null);
+  };
+
+  const handleSyncNow = async () => {
+    setSyncing(true);
+    try {
+      await invoke("sync_now");
+      await refreshData();
+    } finally {
+      setSyncing(false);
+    }
   };
 
   return (
@@ -236,6 +274,20 @@ export default function App() {
 
               <div className="mx-1 h-4 w-px bg-current opacity-15" />
 
+              {authStatus.signedIn && (
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => handleSyncNow().catch(() => {})}
+                  className={`rounded-lg p-1.5 transition-colors ${
+                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                  }`}
+                  title="Sync Google Calendar"
+                >
+                  <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -296,6 +348,7 @@ export default function App() {
         <EventModal
           initialDate={modalDate}
           existingEvent={editingEvent}
+          calendars={calendars}
           onSave={handleSaveEvent}
           onDelete={handleDeleteEvent}
           onClose={() => {
@@ -310,6 +363,10 @@ export default function App() {
           settings={settings}
           monitors={monitors}
           status={status}
+          authStatus={authStatus}
+          calendars={calendars}
+          lastSyncAt={lastSyncAt}
+          syncing={syncing}
           onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
           onSelectMonitor={(index) =>
             invoke("set_target_monitor", {
@@ -318,6 +375,26 @@ export default function App() {
             }).catch(() => {})
           }
           onReattach={() => invoke("reattach_wallpaper").catch(() => {})}
+          onSaveOAuth={async (clientId, clientSecret) => {
+            const updated = await invoke<AuthStatus>("save_oauth_credentials", {
+              clientId,
+              clientSecret: clientSecret ?? null,
+            });
+            setAuthStatus(updated);
+          }}
+          onGoogleSignIn={async () => {
+            await invoke("start_google_signin");
+            await refreshData();
+          }}
+          onGoogleSignOut={async () => {
+            await invoke("sign_out_google");
+            await refreshData();
+          }}
+          onSyncNow={handleSyncNow}
+          onToggleCalendar={async (calendarId, selected) => {
+            await invoke("set_calendar_selected", { calendarId, selected });
+            await refreshData();
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}

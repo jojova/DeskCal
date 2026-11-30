@@ -1,13 +1,48 @@
 export interface CalendarEvent {
   id: string;
+  calendarId: string;
   title: string;
   date: string; // YYYY-MM-DD
-  startTime?: string; // HH:MM
-  endTime?: string; // HH:MM
+  endDate?: string | null;
+  startTime?: string | null; // HH:MM
+  endTime?: string | null; // HH:MM
   allDay: boolean;
   color: string;
+  location?: string | null;
+  notes?: string | null;
+}
+
+export interface EventInput {
+  calendarId: string;
+  title: string;
+  date: string;
+  startTime?: string;
+  endTime?: string;
+  allDay: boolean;
   location?: string;
   notes?: string;
+  color?: string;
+}
+
+export interface CalendarInfo {
+  id: string;
+  summary: string;
+  backgroundColor: string;
+  primaryCal: boolean;
+  selected: boolean;
+}
+
+export interface AuthStatus {
+  signedIn: boolean;
+  hasClientId: boolean;
+  clientId?: string | null;
+}
+
+export interface SyncSummary {
+  syncedCalendars: number;
+  updatedEvents: number;
+  deletedEvents: number;
+  lastSyncAt: string;
 }
 
 export interface DeskCalSettings {
