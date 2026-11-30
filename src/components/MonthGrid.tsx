@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { CalendarEvent } from "../types/calendar";
 import { DayCell, getWeekdayLabels } from "../utils/calendar";
 
@@ -26,12 +26,14 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
   const weekdays = getWeekdayLabels(firstDayOfWeek);
   const weeks = Math.max(1, Math.ceil(cells.length / 7));
   const isLight = textTheme === "light";
+  const lastWheelRef = useRef(0);
 
   const handleWheel = (e: React.WheelEvent) => {
-    if (!editMode || !onScrollWeeks) return;
-    if (Math.abs(e.deltaY) >= 20) {
-      onScrollWeeks(e.deltaY > 0 ? 1 : -1);
-    }
+    if (!editMode || !onScrollWeeks || e.deltaY === 0) return;
+    const nowMs = Date.now();
+    if (nowMs - lastWheelRef.current < 160) return;
+    lastWheelRef.current = nowMs;
+    onScrollWeeks(e.deltaY > 0 ? 1 : -1);
   };
 
   return (

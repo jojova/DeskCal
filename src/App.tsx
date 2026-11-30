@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Settings } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Settings } from "lucide-react";
 import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
@@ -42,30 +42,6 @@ function loadSettings(): DeskCalSettings {
 }
 
 export default function App() {
-  const isPillWindow =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("pill") === "1";
-
-  if (isPillWindow) {
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-transparent">
-        <button
-          type="button"
-          onClick={() => invoke("set_edit_mode", { editMode: true }).catch(() => {})}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-900/75 px-3.5 py-1.5 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-400 hover:text-slate-950 hover:border-sky-300 cursor-pointer"
-          title="Open DeskCal Edit Mode"
-        >
-          <Pencil className="h-3 w-3" />
-          Edit
-        </button>
-      </div>
-    );
-  }
-
-  return <MainCalendar />;
-}
-
-function MainCalendar() {
   const [now, setNow] = useState(() => new Date());
   const [weekOffset, setWeekOffset] = useState(0);
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);

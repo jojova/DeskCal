@@ -284,40 +284,6 @@ mod imp {
             let _ = SetParent(window.as_hwnd(), HWND::default());
         }
     }
-
-    pub fn position_edit_pill(
-        pill: SafeHwnd,
-        visible: bool,
-        monitor_rect: (i32, i32, i32, i32),
-    ) -> Result<(), String> {
-        let hwnd = pill.as_hwnd();
-        let (x, y, width, _height) = monitor_rect;
-        let pill_w = 78;
-        let pill_h = 34;
-        let pill_x = x + width - pill_w - 48;
-        let pill_y = y + 44;
-
-        unsafe {
-            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
-            ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
-            ex_style |= WS_EX_TOOLWINDOW.0 as isize;
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
-
-            let flags = if visible {
-                SWP_NOACTIVATE | SWP_SHOWWINDOW
-            } else {
-                SWP_NOACTIVATE | SWP_HIDEWINDOW
-            };
-
-            // Use HWND_TOP (not HWND_BOTTOM) so edit-pill stays above Progman/SysListView32
-            // on the desktop while still remaining behind any active foreground app windows.
-            SetWindowPos(hwnd, HWND_TOP, pill_x, pill_y, pill_w, pill_h, flags)
-                .map_err(|e| format!("Failed to position edit pill: {e}"))?;
-        }
-
-        Ok(())
-    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -349,17 +315,8 @@ mod imp {
     }
 
     pub fn detach_on_exit(_window: SafeHwnd) {}
-
-    pub fn position_edit_pill(
-        _pill: SafeHwnd,
-        _visible: bool,
-        _monitor_rect: (i32, i32, i32, i32),
-    ) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 pub use imp::{
-    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors,
-    position_edit_pill, SafeHwnd,
+    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors, SafeHwnd,
 };
