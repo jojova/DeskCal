@@ -36,10 +36,12 @@ mod imp {
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOP,
-        HWND_TOPMOST, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent, SetWindowLongPtrW,
-        SetWindowPos, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_NOTOPMOST,
+        HWND_TOP, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent,
+        SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_BORDER, WS_CAPTION,
+        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP, WS_THICKFRAME,
     };
     use windows::core::w;
 
@@ -199,25 +201,35 @@ mod imp {
 
         unsafe {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let frame_mask =
+                (WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0) as isize;
+            style = (style & !frame_mask) | (WS_POPUP.0 as isize);
+
+            let edge_mask =
+                (WS_EX_WINDOWEDGE.0 | WS_EX_CLIENTEDGE.0 | WS_EX_STATICEDGE.0) as isize;
+            ex_style &= !edge_mask;
 
             if edit_mode {
-                // Temporarily unparent so the window sits above desktop icons and accepts input
+                // Temporarily unparent so the window sits above desktop icons and accepts input,
+                // but use HWND_NOTOPMOST so other apps can still come in front normally.
                 let _ = SetParent(hwnd, HWND::default());
 
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
 
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                 SetWindowPos(
                     hwnd,
-                    HWND_TOPMOST,
+                    HWND_NOTOPMOST,
                     x,
                     y,
                     width,
                     height,
-                    SWP_SHOWWINDOW,
+                    SWP_FRAMECHANGED | SWP_SHOWWINDOW,
                 )
                 .map_err(|e| format!("Failed to position window in edit mode: {e}"))?;
 
@@ -229,6 +241,7 @@ mod imp {
                     let worker_hwnd = worker.as_hwnd();
                     let _ = SetParent(hwnd, worker_hwnd);
 
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                     // Convert screen coordinates to WorkerW client coordinates for multi-monitor accuracy
@@ -247,12 +260,13 @@ mod imp {
                         pt.y,
                         width,
                         height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
                     .map_err(|e| format!("Failed to attach window to WorkerW: {e}"))?;
                 } else {
                     // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
                     let _ = SetParent(hwnd, HWND::default());
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                     SetWindowPos(
@@ -262,7 +276,7 @@ mod imp {
                         y,
                         width,
                         height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
                     .map_err(|e| format!("Failed to position fallback window: {e}"))?;
                 }
