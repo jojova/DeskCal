@@ -97,9 +97,6 @@ fn apply_state_and_emit<R: Runtime>(
         (mw - state.margin_left - state.margin_right).max(360),
         (mh - state.margin_top - state.margin_bottom).max(260),
     );
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_ignore_cursor_events(!state.edit_mode);
-    }
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
     let status = build_status(state);

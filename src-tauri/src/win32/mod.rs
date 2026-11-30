@@ -37,7 +37,7 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWL_EXSTYLE, HWND_BOTTOM,
-        HWND_TOP, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
         SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
@@ -180,14 +180,14 @@ mod imp {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
             if edit_mode {
-                // Interactive mode: sits above desktop icons so all buttons & scroll work,
-                // while staying non-topmost so other app windows go in front when focused.
+                // Interactive mode: clear WS_EX_LAYERED & WS_EX_TRANSPARENT so WebView2 receives all clicks/scroll
+                ex_style &= !(WS_EX_LAYERED.0 as isize);
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
-                SetWindowPos(hwnd, HWND_TOP, x, y, width, height, SWP_SHOWWINDOW)
+                SetWindowPos(hwnd, HWND_NOTOPMOST, x, y, width, height, SWP_SHOWWINDOW)
                     .map_err(|e| format!("Failed to position interactive window: {e}"))?;
                 let _ = SetForegroundWindow(hwnd);
             } else {
