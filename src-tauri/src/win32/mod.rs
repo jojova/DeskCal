@@ -31,62 +31,17 @@ mod imp {
     use super::MonitorInfo;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use std::sync::atomic::{AtomicIsize, Ordering};
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
-        GetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM,
-        MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW,
-        SW_HIDE, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
-        WM_NCCALCSIZE, WM_NCPAINT, WM_WINDOWPOSCHANGING, WNDPROC, WS_BORDER, WS_CAPTION,
-        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
-        WS_SYSMENU, WS_THICKFRAME,
+        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWL_EXSTYLE, HWND_BOTTOM,
+        HWND_TOP, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+        SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
-
-    static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
-
-    unsafe extern "system" fn borderless_wndproc(
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> LRESULT {
-        if msg == WM_NCCALCSIZE && wparam.0 != 0 {
-            return LRESULT(0);
-        }
-        if msg == WM_NCPAINT {
-            return LRESULT(0);
-        }
-        if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0 {
-            // Keep DeskCal pinned to the desktop bottom layer even when clicked or scrolled
-            let wp = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
-            wp.hwndInsertAfter = HWND_BOTTOM;
-            wp.flags &= !SWP_NOZORDER;
-        }
-        let orig = ORIG_WNDPROC.load(Ordering::Relaxed);
-        if orig != 0 {
-            let proc_fn: WNDPROC = unsafe { std::mem::transmute(orig) };
-            unsafe { CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam) }
-        } else {
-            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
-        }
-    }
-
-    fn ensure_borderless_subclass(hwnd: HWND) {
-        if ORIG_WNDPROC.load(Ordering::Relaxed) == 0 {
-            unsafe {
-                let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, borderless_wndproc as *const () as isize);
-                if prev != 0 {
-                    ORIG_WNDPROC.store(prev, Ordering::Relaxed);
-                }
-            }
-        }
-    }
 
     #[repr(transparent)]
     #[derive(Clone, Copy)]
@@ -222,50 +177,25 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
-            ensure_borderless_subclass(hwnd);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-            let frame_mask = (WS_CAPTION.0
-                | WS_THICKFRAME.0
-                | WS_BORDER.0
-                | WS_DLGFRAME.0
-                | WS_SYSMENU.0
-                | WS_MINIMIZEBOX.0
-                | WS_MAXIMIZEBOX.0) as isize;
-            style = (style & !frame_mask) | (WS_POPUP.0 as isize);
-
-            let edge_mask =
-                (WS_EX_WINDOWEDGE.0 | WS_EX_CLIENTEDGE.0 | WS_EX_STATICEDGE.0) as isize;
-            ex_style &= !edge_mask;
-
-            // Always keep unparented so WebView2 DirectComposition transparency works cleanly
-            // without triggering Windows non-client titlebar frames.
-            let _ = SetParent(hwnd, HWND::default());
 
             if edit_mode {
-                // Interactive mode: receives clicks, scroll, and keyboard input while staying at HWND_BOTTOM
+                // Interactive mode: sits above desktop icons so all buttons & scroll work,
+                // while staying non-topmost so other app windows go in front when focused.
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
-
-                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
-                SetWindowPos(
-                    hwnd,
-                    HWND_BOTTOM,
-                    x,
-                    y,
-                    width,
-                    height,
-                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                )
-                .map_err(|e| format!("Failed to position interactive window: {e}"))?;
+                SetWindowPos(hwnd, HWND_TOP, x, y, width, height, SWP_SHOWWINDOW)
+                    .map_err(|e| format!("Failed to position interactive window: {e}"))?;
+                let _ = SetForegroundWindow(hwnd);
             } else {
-                // Wallpaper Mode: bottom-most click-through overlay over the real desktop wallpaper
-                ex_style |= (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
-
-                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                // Locked pass-through mode: WS_EX_LAYERED + WS_EX_TRANSPARENT passes all clicks through
+                ex_style |= (WS_EX_LAYERED.0
+                    | WS_EX_TRANSPARENT.0
+                    | WS_EX_NOACTIVATE.0
+                    | WS_EX_TOOLWINDOW.0) as isize;
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                 SetWindowPos(
@@ -275,20 +205,16 @@ mod imp {
                     y,
                     width,
                     height,
-                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
                 )
-                .map_err(|e| format!("Failed to position wallpaper window: {e}"))?;
+                .map_err(|e| format!("Failed to position locked window: {e}"))?;
             }
         }
 
         Ok(())
     }
 
-    pub fn detach_on_exit(window: SafeHwnd) {
-        unsafe {
-            let _ = SetParent(window.as_hwnd(), HWND::default());
-        }
-    }
+    pub fn detach_on_exit(_window: SafeHwnd) {}
 }
 
 #[cfg(not(target_os = "windows"))]
