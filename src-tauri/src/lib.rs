@@ -95,7 +95,7 @@ fn apply_state_and_emit<R: Runtime>(
         }
     }
     if let Some(pill) = state.pill_hwnd {
-        let _ = position_edit_pill(pill, hwnd, !state.edit_mode, rect);
+        let _ = position_edit_pill(pill, !state.edit_mode, rect);
     }
 
     let status = build_status(state);

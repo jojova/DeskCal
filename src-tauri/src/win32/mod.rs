@@ -287,7 +287,6 @@ mod imp {
 
     pub fn position_edit_pill(
         pill: SafeHwnd,
-        main_window: SafeHwnd,
         visible: bool,
         monitor_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
@@ -353,7 +352,6 @@ mod imp {
 
     pub fn position_edit_pill(
         _pill: SafeHwnd,
-        _main_window: SafeHwnd,
         _visible: bool,
         _monitor_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
