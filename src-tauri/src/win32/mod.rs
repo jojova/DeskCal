@@ -146,8 +146,8 @@ mod imp {
         monitors
     }
 
-    /// Locate the desktop layer (`Progman` or `WorkerW` hosting `SHELLDLL_DefView`)
-    /// without spawning a blank opaque `WorkerW` over the user's wallpaper.
+    /// Ensure any blank `WorkerW` spawned by earlier `0x052C` calls is hidden so the real
+    /// Windows desktop wallpaper remains visible behind DeskCal.
     pub fn find_worker_w() -> Result<SafeHwnd, String> {
         unsafe {
             let progman = FindWindowW(w!("Progman"), None)
@@ -156,7 +156,6 @@ mod imp {
                 return Err("Progman window handle is null.".to_string());
             }
 
-            // If an earlier 0x052C spawned a blank sibling WorkerW covering the wallpaper, hide it
             if let Some((shelldll_parent, blank_worker)) = find_shelldll_parent_and_blank_worker() {
                 if let Some(blank) = blank_worker {
                     let _ = ShowWindow(blank, SW_HIDE);
@@ -164,14 +163,7 @@ mod imp {
                 return Ok(SafeHwnd(shelldll_parent.0 as isize));
             }
 
-            // Direct child of Progman fallback
-            if let Ok(def_view) = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), None) {
-                if !def_view.0.is_null() {
-                    return Ok(SafeHwnd(progman.0 as isize));
-                }
-            }
-
-            Err("Could not locate desktop SHELLDLL_DefView layer on this Windows build.".to_string())
+            Ok(SafeHwnd(progman.0 as isize))
         }
     }
 
@@ -215,7 +207,7 @@ mod imp {
 
     pub fn apply_window_mode(
         window: SafeHwnd,
-        worker_w: Option<SafeHwnd>,
+        _worker_w: Option<SafeHwnd>,
         edit_mode: bool,
         rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
@@ -239,11 +231,11 @@ mod imp {
                 (WS_EX_WINDOWEDGE.0 | WS_EX_CLIENTEDGE.0 | WS_EX_STATICEDGE.0) as isize;
             ex_style &= !edge_mask;
 
-            if edit_mode {
-                // Temporarily unparent so the window sits above desktop icons and accepts input,
-                // but use HWND_NOTOPMOST so other apps can still come in front normally.
-                let _ = SetParent(hwnd, HWND::default());
+            // Always keep unparented so WebView2 DirectComposition transparency works cleanly
+            // without triggering Windows non-client titlebar frames.
+            let _ = SetParent(hwnd, HWND::default());
 
+            if edit_mode {
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
@@ -264,62 +256,22 @@ mod imp {
 
                 let _ = SetForegroundWindow(hwnd);
             } else {
+                // Wallpaper Mode: bottom-most click-through overlay over the real desktop wallpaper
                 ex_style |= (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
 
-                if let Some(worker) = worker_w {
-                    let worker_hwnd = worker.as_hwnd();
-                    let _ = SetParent(hwnd, worker_hwnd);
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
-                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
-                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
-
-                    // Convert screen coordinates to WorkerW client coordinates for multi-monitor accuracy
-                    let mut pts = [POINT { x, y }];
-                    let _ = windows::Win32::Graphics::Gdi::MapWindowPoints(
-                        HWND::default(),
-                        worker_hwnd,
-                        &mut pts,
-                    );
-                    let pt = pts[0];
-
-                    // Place DeskCal immediately behind SHELLDLL_DefView (desktop icons)
-                    let insert_after = FindWindowExW(
-                        worker_hwnd,
-                        HWND::default(),
-                        w!("SHELLDLL_DefView"),
-                        None,
-                    )
-                    .ok()
-                    .filter(|h| !h.0.is_null())
-                    .unwrap_or(HWND_BOTTOM);
-
-                    SetWindowPos(
-                        hwnd,
-                        insert_after,
-                        pt.x,
-                        pt.y,
-                        width,
-                        height,
-                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                    )
-                    .map_err(|e| format!("Failed to attach window to desktop layer: {e}"))?;
-                } else {
-                    // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
-                    let _ = SetParent(hwnd, HWND::default());
-                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
-                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
-
-                    SetWindowPos(
-                        hwnd,
-                        HWND_BOTTOM,
-                        x,
-                        y,
-                        width,
-                        height,
-                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                    )
-                    .map_err(|e| format!("Failed to position fallback window: {e}"))?;
-                }
+                SetWindowPos(
+                    hwnd,
+                    HWND_BOTTOM,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|e| format!("Failed to position wallpaper window: {e}"))?;
             }
         }
 
