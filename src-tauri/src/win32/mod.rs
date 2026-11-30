@@ -1,0 +1,321 @@
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorInfo {
+    pub index: usize,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub work_x: i32,
+    pub work_y: i32,
+    pub work_width: i32,
+    pub work_height: i32,
+    pub is_primary: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperStatus {
+    pub attached: bool,
+    pub edit_mode: bool,
+    pub fallback_mode: bool,
+    pub active_monitor: usize,
+    pub message: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+mod imp {
+    use super::MonitorInfo;
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOP,
+        HWND_TOPMOST, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent, SetWindowLongPtrW,
+        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT, WS_POPUP,
+    };
+    use windows::core::w;
+
+    #[repr(transparent)]
+    #[derive(Clone, Copy)]
+    pub struct SafeHwnd(pub isize);
+
+    impl SafeHwnd {
+        pub fn as_hwnd(self) -> HWND {
+            HWND(self.0 as *mut std::ffi::c_void)
+        }
+    }
+
+    pub fn hwnd_from_raw(raw: isize) -> SafeHwnd {
+        SafeHwnd(raw)
+    }
+
+    pub fn list_monitors() -> Vec<MonitorInfo> {
+        let mut monitors: Vec<MonitorInfo> = Vec::new();
+        unsafe extern "system" fn enum_proc(
+            hmonitor: HMONITOR,
+            _hdc: HDC,
+            _rect: *mut RECT,
+            lparam: LPARAM,
+        ) -> BOOL {
+            let list = unsafe { &mut *(lparam.0 as *mut Vec<MonitorInfo>) };
+            let mut info = MONITORINFOEXW::default();
+            info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+            if unsafe { GetMonitorInfoW(hmonitor, &mut info as *mut _ as *mut _) }.as_bool() {
+                let rc = info.monitorInfo.rcMonitor;
+                let work = info.monitorInfo.rcWork;
+                let name_len = info
+                    .szDevice
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(info.szDevice.len());
+                let name = OsString::from_wide(&info.szDevice[..name_len])
+                    .to_string_lossy()
+                    .into_owned();
+                let is_primary = (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
+                list.push(MonitorInfo {
+                    index: list.len(),
+                    name,
+                    x: rc.left,
+                    y: rc.top,
+                    width: rc.right - rc.left,
+                    height: rc.bottom - rc.top,
+                    work_x: work.left,
+                    work_y: work.top,
+                    work_width: work.right - work.left,
+                    work_height: work.bottom - work.top,
+                    is_primary,
+                });
+            }
+            BOOL(1)
+        }
+
+        unsafe {
+            let _ = EnumDisplayMonitors(
+                HDC::default(),
+                None,
+                Some(enum_proc),
+                LPARAM(&mut monitors as *mut _ as isize),
+            );
+        }
+        monitors
+    }
+
+    /// Locate the Win32 `WorkerW` window behind `SHELLDLL_DefView` (desktop icons).
+    /// Supports Windows 10 (sibling `WorkerW`) and Windows 11 24H2+ (child `WorkerW` under `Progman`).
+    pub fn find_worker_w() -> Result<SafeHwnd, String> {
+        unsafe {
+            let progman = FindWindowW(w!("Progman"), None)
+                .map_err(|_| "Progman window not found; Explorer desktop may not be active.".to_string())?;
+            if progman.0.is_null() {
+                return Err("Progman window handle is null.".to_string());
+            }
+
+            let mut result = 0usize;
+            let _ = SendMessageTimeoutW(
+                progman,
+                0x052C,
+                WPARAM(0xD),
+                LPARAM(0x1),
+                SMTO_NORMAL,
+                1000,
+                Some(&mut result),
+            );
+
+            if let Some(worker) = find_sibling_worker_w() {
+                return Ok(SafeHwnd(worker.0 as isize));
+            }
+
+            // Fallback message format for older/alternate shell builds
+            let _ = SendMessageTimeoutW(
+                progman,
+                0x052C,
+                WPARAM(0),
+                LPARAM(0),
+                SMTO_NORMAL,
+                1000,
+                Some(&mut result),
+            );
+
+            if let Some(worker) = find_sibling_worker_w() {
+                return Ok(SafeHwnd(worker.0 as isize));
+            }
+
+            // Windows 11 24H2+ fallback: WorkerW may be parented directly under Progman
+            if let Ok(worker) = FindWindowExW(progman, HWND::default(), w!("WorkerW"), None) {
+                if !worker.0.is_null() {
+                    return Ok(SafeHwnd(worker.0 as isize));
+                }
+            }
+
+            Err("Could not locate desktop WorkerW layer on this Windows build.".to_string())
+        }
+    }
+
+    unsafe fn find_sibling_worker_w() -> Option<HWND> {
+        let mut found: HWND = HWND::default();
+        unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let target = unsafe { &mut *(lparam.0 as *mut HWND) };
+            if let Ok(def_view) =
+                unsafe { FindWindowExW(hwnd, HWND::default(), w!("SHELLDLL_DefView"), None) }
+            {
+                if !def_view.0.is_null() {
+                    if let Ok(worker) =
+                        unsafe { FindWindowExW(HWND::default(), hwnd, w!("WorkerW"), None) }
+                    {
+                        if !worker.0.is_null() {
+                            *target = worker;
+                            return BOOL(0);
+                        }
+                    }
+                }
+            }
+            BOOL(1)
+        }
+
+        let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(&mut found as *mut _ as isize)) };
+        if found.0.is_null() {
+            None
+        } else {
+            Some(found)
+        }
+    }
+
+    pub fn apply_window_mode(
+        window: SafeHwnd,
+        worker_w: Option<SafeHwnd>,
+        edit_mode: bool,
+        rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        let hwnd = window.as_hwnd();
+        let (x, y, width, height) = rect;
+
+        unsafe {
+            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+
+            if edit_mode {
+                // Temporarily unparent so the window sits above desktop icons and accepts input
+                let _ = SetParent(hwnd, HWND::default());
+
+                style = (style & !(WS_CHILD.0 as isize)) | (WS_POPUP.0 as isize);
+                ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
+                ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
+                ex_style |= WS_EX_TOOLWINDOW.0 as isize;
+
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                )
+                .map_err(|e| format!("Failed to position window in edit mode: {e}"))?;
+
+                let _ = SetForegroundWindow(hwnd);
+            } else {
+                ex_style |= (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
+
+                if let Some(worker) = worker_w {
+                    let worker_hwnd = worker.as_hwnd();
+                    let _ = SetParent(hwnd, worker_hwnd);
+
+                    style = (style & !(WS_POPUP.0 as isize)) | (WS_CHILD.0 as isize);
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+                    // Convert screen coordinates to WorkerW client coordinates for multi-monitor accuracy
+                    let mut pts = [POINT { x, y }];
+                    let _ = windows::Win32::Graphics::Gdi::MapWindowPoints(
+                        HWND::default(),
+                        worker_hwnd,
+                        &mut pts,
+                    );
+                    let pt = pts[0];
+
+                    SetWindowPos(
+                        hwnd,
+                        HWND_TOP,
+                        pt.x,
+                        pt.y,
+                        width,
+                        height,
+                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                    .map_err(|e| format!("Failed to attach window to WorkerW: {e}"))?;
+                } else {
+                    // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
+                    let _ = SetParent(hwnd, HWND::default());
+                    style = (style & !(WS_CHILD.0 as isize)) | (WS_POPUP.0 as isize);
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+                    SetWindowPos(
+                        hwnd,
+                        HWND_BOTTOM,
+                        x,
+                        y,
+                        width,
+                        height,
+                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                    .map_err(|e| format!("Failed to position fallback window: {e}"))?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn detach_on_exit(window: SafeHwnd) {
+        unsafe {
+            let _ = SetParent(window.as_hwnd(), HWND::default());
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod imp {
+    use super::MonitorInfo;
+
+    #[derive(Clone, Copy)]
+    pub struct SafeHwnd(pub isize);
+
+    pub fn hwnd_from_raw(raw: isize) -> SafeHwnd {
+        SafeHwnd(raw)
+    }
+
+    pub fn list_monitors() -> Vec<MonitorInfo> {
+        vec![]
+    }
+
+    pub fn find_worker_w() -> Result<SafeHwnd, String> {
+        Err("DeskCal wallpaper attachment is only supported on Windows.".to_string())
+    }
+
+    pub fn apply_window_mode(
+        _window: SafeHwnd,
+        _worker_w: Option<SafeHwnd>,
+        _edit_mode: bool,
+        _rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn detach_on_exit(_window: SafeHwnd) {}
+}
+
+pub use imp::{apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors, SafeHwnd};
