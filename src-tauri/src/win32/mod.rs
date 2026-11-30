@@ -39,8 +39,9 @@ mod imp {
         EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOP,
         HWND_TOPMOST, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent, SetWindowLongPtrW,
-        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_CHILD, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+        WS_SYSMENU, WS_THICKFRAME,
     };
     use windows::core::w;
 
@@ -201,12 +202,20 @@ mod imp {
         unsafe {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            // Keep WS_POPUP (never WS_CHILD) so DWM/WebView2 per-pixel alpha transparency works,
+            // and strip all frame/caption bits so no titlebar is ever drawn.
+            let chrome_mask = (WS_CHILD.0
+                | WS_CAPTION.0
+                | WS_THICKFRAME.0
+                | WS_MINIMIZEBOX.0
+                | WS_MAXIMIZEBOX.0
+                | WS_SYSMENU.0) as isize;
+            style = (style & !chrome_mask) | (WS_POPUP.0 as isize);
 
             if edit_mode {
                 // Temporarily unparent so the window sits above desktop icons and accepts input
                 let _ = SetParent(hwnd, HWND::default());
 
-                style = (style & !(WS_CHILD.0 as isize)) | (WS_POPUP.0 as isize);
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
@@ -233,7 +242,6 @@ mod imp {
                     let worker_hwnd = worker.as_hwnd();
                     let _ = SetParent(hwnd, worker_hwnd);
 
-                    style = (style & !(WS_POPUP.0 as isize)) | (WS_CHILD.0 as isize);
                     SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
@@ -259,7 +267,6 @@ mod imp {
                 } else {
                     // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
                     let _ = SetParent(hwnd, HWND::default());
-                    style = (style & !(WS_CHILD.0 as isize)) | (WS_POPUP.0 as isize);
                     SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
