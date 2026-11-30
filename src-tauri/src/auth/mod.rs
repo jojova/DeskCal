@@ -327,25 +327,45 @@ async fn accept_oauth_callback(
         let (status_line, body_html, result) = if let Some(err) = error {
             (
                 "HTTP/1.1 400 Bad Request",
-                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Sign-in cancelled</h2><p>You can close this window and return to DeskCal.</p></body></html>",
+                callback_html(
+                    "DeskCal — Sign-In Cancelled",
+                    "Sign-in cancelled",
+                    "No changes were made. You can close this tab and return to DeskCal.",
+                    true,
+                ),
                 Err(format!("Google sign-in was cancelled or blocked ({err}).")),
             )
         } else if state.as_deref() != Some(expected_state) {
             (
                 "HTTP/1.1 400 Bad Request",
-                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Invalid OAuth state</h2><p>Please try signing in again from DeskCal.</p></body></html>",
+                callback_html(
+                    "DeskCal — Sign-In Error",
+                    "Invalid OAuth state",
+                    "Please close this tab and try signing in again from DeskCal.",
+                    true,
+                ),
                 Err("OAuth state mismatch.".to_string()),
             )
         } else if let Some(c) = code {
             (
                 "HTTP/1.1 200 OK",
-                "<html><body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem'><h2>DeskCal connected!</h2><p>You can close this browser tab and return to your desktop.</p></body></html>",
+                callback_html(
+                    "DeskCal — Connected",
+                    "DeskCal is connected",
+                    "Your Google Calendar is syncing now. You can close this tab and return to your desktop.",
+                    false,
+                ),
                 Ok(c),
             )
         } else {
             (
                 "HTTP/1.1 400 Bad Request",
-                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Missing authorization code</h2></body></html>",
+                callback_html(
+                    "DeskCal — Sign-In Error",
+                    "Missing authorization code",
+                    "Please close this tab and try signing in again from DeskCal.",
+                    true,
+                ),
                 Err("Missing authorization code in OAuth callback.".to_string()),
             )
         };
@@ -359,6 +379,24 @@ async fn accept_oauth_callback(
 
         return result;
     }
+}
+
+fn callback_html(title: &str, heading: &str, message: &str, is_error: bool) -> String {
+    let accent = if is_error { "#fb7185" } else { "#38bdf8" };
+    let icon_bg = if is_error {
+        "rgba(251, 113, 133, 0.14)"
+    } else {
+        "rgba(56, 189, 248, 0.14)"
+    };
+    let icon_svg = if is_error {
+        "<svg width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='#fb7185' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='15' y1='9' x2='9' y2='15'/><line x1='9' y1='9' x2='15' y2='15'/></svg>"
+    } else {
+        "<svg width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='#38bdf8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 11.08V12a10 10 0 1 1-5.93-9.14'/><polyline points='22 4 12 14.01 9 11.01'/></svg>"
+    };
+
+    format!(
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1'/><title>{title}</title><style>*{{box-sizing:border-box;margin:0;padding:0}}body{{min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;background:radial-gradient(circle at top,#132238,#090d16 70%);color:#f8fafc;padding:24px}}.card{{width:100%;max-width:420px;background:rgba(15,23,42,.78);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);backdrop-filter:blur(16px)}}.badge{{width:52px;height:52px;margin:0 auto 18px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:{icon_bg};border:1px solid {accent}33}}h1{{font-size:20px;font-weight:600;letter-spacing:-.01em;margin-bottom:8px}}p{{font-size:14px;line-height:1.55;color:rgba(248,250,252,.72)}}.brand{{margin-top:22px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(248,250,252,.38)}}</style></head><body><div class='card'><div class='badge'>{icon_svg}</div><h1>{heading}</h1><p>{message}</p><div class='brand'>DeskCal</div></div></body></html>"
+    )
 }
 
 fn random_base64url(num_bytes: usize) -> String {
