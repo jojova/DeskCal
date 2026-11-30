@@ -252,15 +252,13 @@ function MainCalendar() {
         <header className="flex items-center justify-between pb-4">
           <div className="flex items-baseline gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{monthTitle}</h1>
-            {status.editMode && (
-              <span
-                className={`text-xs font-medium ${
-                  isLight ? "text-white/50" : "text-slate-900/50"
-                }`}
-              >
-                Edit Mode · Esc to lock
-              </span>
-            )}
+            <span
+              className={`text-xs font-medium ${
+                isLight ? "text-white/50" : "text-slate-900/50"
+              }`}
+            >
+              {status.editMode ? "Edit Mode · Esc to lock" : "Ctrl+Alt+C to edit"}
+            </span>
           </div>
 
           {status.editMode && (

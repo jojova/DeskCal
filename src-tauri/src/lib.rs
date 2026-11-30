@@ -85,11 +85,11 @@ fn apply_state_and_emit<R: Runtime>(
         state.active_monitor = monitors.iter().position(|m| m.is_primary).unwrap_or(0);
     }
     let rect = target_monitor_rect(&monitors, state.active_monitor, state.respect_taskbar);
-    apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
-
+    // Position edit-pill before main in Wallpaper Mode so main (HWND_BOTTOM) sits behind edit-pill
     if let Some(pill) = state.pill_hwnd {
         let _ = position_edit_pill(pill, !state.edit_mode, rect);
     }
+    apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
     let status = build_status(state);
     let _ = app.emit("wallpaper-status", &status);

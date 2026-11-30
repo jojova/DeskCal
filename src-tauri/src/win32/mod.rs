@@ -299,7 +299,8 @@ mod imp {
         unsafe {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
-            ex_style |= (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
+            ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
+            ex_style |= WS_EX_TOOLWINDOW.0 as isize;
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
             let flags = if visible {
