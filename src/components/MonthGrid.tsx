@@ -10,6 +10,7 @@ interface MonthGridProps {
   textTheme: "light" | "dark";
   onSelectDay: (isoDate: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
+  onScrollWeeks?: (deltaWeeks: number) => void;
 }
 
 export const MonthGrid: React.FC<MonthGridProps> = ({
@@ -20,20 +21,28 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
   textTheme,
   onSelectDay,
   onSelectEvent,
+  onScrollWeeks,
 }) => {
   const weekdays = getWeekdayLabels(firstDayOfWeek);
-  const weeks = cells.length / 7;
+  const weeks = Math.max(1, Math.ceil(cells.length / 7));
   const isLight = textTheme === "light";
 
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!editMode || !onScrollWeeks) return;
+    if (Math.abs(e.deltaY) >= 20) {
+      onScrollWeeks(e.deltaY > 0 ? 1 : -1);
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0">
+    <div className="flex flex-col flex-1 min-w-0 min-h-0" onWheel={handleWheel}>
       {/* Weekday Header */}
-      <div className="grid grid-cols-7 gap-1.5 pb-2">
+      <div className="grid grid-cols-7 gap-2 pb-2">
         {weekdays.map((day) => (
           <div
             key={day}
             className={`px-2 text-[11px] font-semibold uppercase tracking-widest ${
-              isLight ? "text-white/55" : "text-slate-900/60"
+              isLight ? "text-white/60" : "text-slate-900/65"
             }`}
           >
             {day}
@@ -41,9 +50,9 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
         ))}
       </div>
 
-      {/* Calendar Cells */}
+      {/* 4-Week Rolling Calendar Cells */}
       <div
-        className="grid grid-cols-7 gap-1.5 flex-1 min-h-0"
+        className="grid grid-cols-7 gap-2 flex-1 min-h-0"
         style={{ gridTemplateRows: `repeat(${weeks}, minmax(0, 1fr))` }}
       >
         {cells.map((cell) => {
@@ -51,31 +60,25 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
           const visibleEvents = dayEvents.slice(0, 3);
           const extraCount = dayEvents.length - visibleEvents.length;
 
-          // Visual hierarchy: Today > Upcoming current month > Next month upcoming > Past
           let cardSurface = isLight
-            ? "bg-white/[0.04] border-white/[0.08]"
-            : "bg-slate-900/[0.05] border-slate-900/[0.10]";
-          let dateTextClass = isLight ? "text-white/90" : "text-slate-900/90";
+            ? "bg-white/[0.06] border-white/[0.12]"
+            : "bg-white/[0.40] border-slate-900/[0.12]";
+          let dateTextClass = isLight ? "text-white/95" : "text-slate-900/95";
 
           if (cell.isToday) {
             cardSurface = isLight
-              ? "bg-sky-400/[0.18] border-sky-300/60 shadow-[0_0_24px_rgba(56,189,248,0.18)]"
-              : "bg-sky-500/[0.18] border-sky-600/60 shadow-[0_0_20px_rgba(14,165,233,0.16)]";
+              ? "bg-sky-400/[0.18] border-sky-300/65 shadow-[0_0_24px_rgba(56,189,248,0.18)]"
+              : "bg-sky-500/[0.18] border-sky-600/65 shadow-[0_0_20px_rgba(14,165,233,0.16)]";
             dateTextClass = isLight ? "text-white font-bold" : "text-slate-950 font-bold";
           } else if (cell.isPast) {
             cardSurface = isLight
-              ? "bg-white/[0.03] border-white/[0.06]"
+              ? "bg-white/[0.025] border-white/[0.06]"
               : "bg-slate-900/[0.03] border-slate-900/[0.06]";
-            dateTextClass = isLight ? "text-white/55" : "text-slate-900/50";
-          } else if (!cell.isCurrentMonth && cell.isNextMonth) {
+            dateTextClass = isLight ? "text-white/50" : "text-slate-900/50";
+          } else if (cell.isTomorrow) {
             cardSurface = isLight
-              ? "bg-white/[0.03] border-white/[0.06]"
-              : "bg-slate-900/[0.03] border-slate-900/[0.07]";
-            dateTextClass = isLight ? "text-white/65" : "text-slate-900/65";
-          } else if (cell.isUpcoming && cell.isCurrentMonth) {
-            cardSurface = isLight
-              ? "bg-white/[0.06] border-white/[0.12]"
-              : "bg-white/[0.35] border-slate-900/[0.12]";
+              ? "bg-white/[0.09] border-white/[0.20]"
+              : "bg-white/[0.55] border-slate-900/[0.18]";
           }
 
           return (
@@ -87,18 +90,18 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
               className={`group relative flex flex-col rounded-xl border p-2 transition-colors overflow-hidden ${cardSurface} ${
                 editMode
                   ? isLight
-                    ? "cursor-pointer hover:bg-white/[0.12] hover:border-white/25"
-                    : "cursor-pointer hover:bg-white/[0.55] hover:border-slate-900/25"
+                    ? "cursor-pointer hover:bg-white/[0.14] hover:border-white/30"
+                    : "cursor-pointer hover:bg-white/[0.75] hover:border-slate-900/30"
                   : ""
               }`}
             >
               {/* Date Number Row */}
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between mb-1.5 shrink-0">
                 <span
                   className={`inline-flex items-center gap-1 text-xs leading-none ${dateTextClass}`}
                 >
                   {cell.isToday ? (
-                    <span className="inline-flex items-center justify-center rounded-full bg-sky-400 px-2 py-0.5 text-[11px] font-bold text-slate-950">
+                    <span className="inline-flex items-center justify-center rounded-full bg-sky-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
                       {cell.dayNumber} · Today
                     </span>
                   ) : cell.monthLabel ? (
@@ -122,38 +125,48 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                 )}
               </div>
 
-              {/* Events */}
+              {/* Multi-line Readable Event Cards */}
               <div className="flex flex-col gap-1 min-h-0 overflow-hidden">
                 {visibleEvents.map((ev) => (
                   <button
-                    key={ev.id}
+                    key={`${ev.calendarId}-${ev.id}`}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (editMode) onSelectEvent(ev);
                     }}
-                    className={`flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight truncate transition-opacity ${
-                      cell.isPast ? "opacity-55" : "opacity-100"
+                    className={`flex items-stretch gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors ${
+                      cell.isPast ? "opacity-65" : "opacity-100"
                     } ${
                       isLight
-                        ? "bg-black/25 text-white/95 hover:bg-black/40"
-                        : "bg-white/70 text-slate-900 hover:bg-white/90"
+                        ? "bg-slate-950/55 text-white/95 hover:bg-slate-950/75"
+                        : "bg-white/80 text-slate-900 hover:bg-white"
                     }`}
                   >
                     <span
-                      className="h-2 w-2 shrink-0 rounded-full"
+                      className="w-[3px] shrink-0 rounded-full"
                       style={{ backgroundColor: ev.color }}
                     />
-                    {!ev.allDay && ev.startTime && (
-                      <span className="shrink-0 text-[10px] opacity-70">{ev.startTime}</span>
-                    )}
-                    <span className="truncate font-medium">{ev.title}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] leading-tight line-clamp-2 font-medium break-words">
+                        {!ev.allDay && ev.startTime && (
+                          <span
+                            className={`mr-1 font-semibold ${
+                              isLight ? "text-sky-300/90" : "text-sky-700"
+                            }`}
+                          >
+                            {ev.startTime}
+                          </span>
+                        )}
+                        {ev.title}
+                      </div>
+                    </div>
                   </button>
                 ))}
                 {extraCount > 0 && (
                   <span
                     className={`px-1 text-[10px] font-medium ${
-                      isLight ? "text-white/60" : "text-slate-700/75"
+                      isLight ? "text-white/65" : "text-slate-700/80"
                     }`}
                   >
                     +{extraCount} more

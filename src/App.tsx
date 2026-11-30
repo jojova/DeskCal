@@ -6,6 +6,7 @@ import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
+import { TodayAgenda } from "./components/TodayAgenda";
 import {
   AuthStatus,
   CalendarEvent,
@@ -15,16 +16,16 @@ import {
   MonitorInfo,
   WallpaperStatus,
 } from "./types/calendar";
-import { buildMonthGrid, toIsoDate } from "./utils/calendar";
+import { buildRollingWeeksGrid, formatGridHeader, toIsoDate } from "./utils/calendar";
 
-const SETTINGS_KEY = "deskcal.settings.v1";
+const SETTINGS_KEY = "deskcal.settings.v2";
 
 const DEFAULT_SETTINGS: DeskCalSettings = {
   leftMargin: 210,
   rightMargin: 28,
   topMargin: 24,
   bottomMargin: 24,
-  panelOpacity: 0.25,
+  panelOpacity: 0.45,
   firstDayOfWeek: 1,
   respectTaskbar: true,
   textTheme: "light",
@@ -66,7 +67,7 @@ export default function App() {
 
 function MainCalendar() {
   const [now, setNow] = useState(() => new Date());
-  const [viewDate, setViewDate] = useState(() => new Date());
+  const [weekOffset, setWeekOffset] = useState(0);
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [calendars, setCalendars] = useState<CalendarInfo[]>([]);
@@ -184,14 +185,8 @@ function MainCalendar() {
   }, [status.editMode, modalDate, editingEvent, settingsOpen]);
 
   const cells = useMemo(
-    () =>
-      buildMonthGrid(
-        viewDate.getFullYear(),
-        viewDate.getMonth(),
-        settings.firstDayOfWeek,
-        now
-      ),
-    [viewDate, settings.firstDayOfWeek, now]
+    () => buildRollingWeeksGrid(weekOffset, 4, settings.firstDayOfWeek, now),
+    [weekOffset, settings.firstDayOfWeek, now]
   );
 
   const eventsByDate = useMemo(() => {
@@ -204,10 +199,7 @@ function MainCalendar() {
   }, [events]);
 
   const isLight = settings.textTheme === "light";
-  const monthTitle = viewDate.toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const rangeTitle = formatGridHeader(cells);
 
   const handleSaveEvent = async (input: EventInput, existing?: CalendarEvent | null) => {
     if (existing) {
@@ -268,7 +260,7 @@ function MainCalendar() {
         {/* Top Header */}
         <header className="flex items-center justify-between pb-4">
           <div className="flex items-baseline gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">{monthTitle}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{rangeTitle}</h1>
             <span
               className={`text-xs font-medium ${
                 isLight ? "text-white/50" : "text-slate-900/50"
@@ -282,19 +274,17 @@ function MainCalendar() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() =>
-                  setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))
-                }
+                onClick={() => setWeekOffset((w) => w - 1)}
                 className={`rounded-lg p-1.5 transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
-                title="Previous month"
+                title="Previous week"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setViewDate(new Date())}
+                onClick={() => setWeekOffset(0)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
@@ -303,13 +293,11 @@ function MainCalendar() {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))
-                }
+                onClick={() => setWeekOffset((w) => w + 1)}
                 className={`rounded-lg p-1.5 transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
-                title="Next month"
+                title="Next week"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -381,22 +369,40 @@ function MainCalendar() {
           )}
         </header>
 
-        {/* Monthly Grid */}
-        <MonthGrid
-          cells={cells}
-          eventsByDate={eventsByDate}
-          firstDayOfWeek={settings.firstDayOfWeek}
-          editMode={status.editMode}
-          textTheme={settings.textTheme}
-          onSelectDay={(isoDate) => {
-            setEditingEvent(null);
-            setModalDate(isoDate);
-          }}
-          onSelectEvent={(ev) => {
-            setEditingEvent(ev);
-            setModalDate(ev.date);
-          }}
-        />
+        {/* Option A: Today & Tomorrow Agenda + Rolling 4-Week Grid */}
+        <div className="flex flex-1 min-h-0 gap-4">
+          <TodayAgenda
+            now={now}
+            eventsByDate={eventsByDate}
+            editMode={status.editMode}
+            textTheme={settings.textTheme}
+            onAddEventForDate={(isoDate) => {
+              setEditingEvent(null);
+              setModalDate(isoDate);
+            }}
+            onSelectEvent={(ev) => {
+              setEditingEvent(ev);
+              setModalDate(ev.date);
+            }}
+          />
+
+          <MonthGrid
+            cells={cells}
+            eventsByDate={eventsByDate}
+            firstDayOfWeek={settings.firstDayOfWeek}
+            editMode={status.editMode}
+            textTheme={settings.textTheme}
+            onSelectDay={(isoDate) => {
+              setEditingEvent(null);
+              setModalDate(isoDate);
+            }}
+            onSelectEvent={(ev) => {
+              setEditingEvent(ev);
+              setModalDate(ev.date);
+            }}
+            onScrollWeeks={(delta) => setWeekOffset((w) => w + delta)}
+          />
+        </div>
       </div>
 
       {modalDate && (

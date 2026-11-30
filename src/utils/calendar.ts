@@ -5,6 +5,7 @@ export interface DayCell {
   isCurrentMonth: boolean;
   isNextMonth: boolean;
   isToday: boolean;
+  isTomorrow: boolean;
   isPast: boolean;
   isUpcoming: boolean;
   monthLabel?: string;
@@ -22,40 +23,27 @@ export function startOfDay(date: Date): Date {
 }
 
 /**
- * Builds a 5- or 6-week monthly grid.
- * When viewing the current month near month-end (fewer than 7 days left),
- * ensures at least one full week of the next month is visible for upcoming context.
+ * Builds a rolling N-week grid anchored to the current week (+ weekOffset weeks).
+ * Week 0 is the current week; scrolling or stepping backward reveals past weeks.
  */
-export function buildMonthGrid(
-  viewYear: number,
-  viewMonth: number,
+export function buildRollingWeeksGrid(
+  weekOffset: number,
+  totalWeeks: number,
   firstDayOfWeek: 0 | 1,
   now: Date = new Date()
 ): DayCell[] {
   const today = startOfDay(now);
-  const firstOfMonth = new Date(viewYear, viewMonth, 1);
-  const lastOfMonth = new Date(viewYear, viewMonth + 1, 0);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const currentWeekStartOffset = (today.getDay() - firstDayOfWeek + 7) % 7;
 
-  const startOffset = (firstOfMonth.getDay() - firstDayOfWeek + 7) % 7;
-  const gridStart = new Date(viewYear, viewMonth, 1 - startOffset);
+  const gridStart = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - currentWeekStartOffset + weekOffset * 7
+  );
 
-  const totalDaysInMonth = lastOfMonth.getDate();
-  const minCells = startOffset + totalDaysInMonth;
-  let weeks = Math.ceil(minCells / 7);
-
-  // If viewing the current month and near the end of the month, ensure next week's days are shown
-  const isViewingCurrentMonth =
-    viewYear === today.getFullYear() && viewMonth === today.getMonth();
-  const daysRemaining = totalDaysInMonth - today.getDate();
-  const trailingDaysInLastRow = (7 - (minCells % 7)) % 7;
-
-  if (isViewingCurrentMonth && daysRemaining < 7 && trailingDaysInLastRow < 4 && weeks < 6) {
-    weeks += 1;
-  }
-
-  const totalCells = weeks * 7;
+  const totalCells = totalWeeks * 7;
   const cells: DayCell[] = [];
-  const nextMonthIndex = (viewMonth + 1) % 12;
 
   for (let i = 0; i < totalCells; i++) {
     const cellDate = new Date(
@@ -64,19 +52,17 @@ export function buildMonthGrid(
       gridStart.getDate() + i
     );
     const normalized = startOfDay(cellDate);
-    const isCurrentMonth =
-      cellDate.getMonth() === viewMonth && cellDate.getFullYear() === viewYear;
-    const isNextMonth =
-      (cellDate.getMonth() === nextMonthIndex &&
-        (cellDate.getFullYear() === viewYear ||
-          (viewMonth === 11 && cellDate.getFullYear() === viewYear + 1)));
-
     const isToday = normalized.getTime() === today.getTime();
+    const isTomorrow = normalized.getTime() === tomorrow.getTime();
     const isPast = normalized.getTime() < today.getTime();
     const isUpcoming = normalized.getTime() > today.getTime();
+    const isCurrentMonth =
+      cellDate.getMonth() === today.getMonth() &&
+      cellDate.getFullYear() === today.getFullYear();
 
+    // Show short month label on the 1st of any month or on the very first cell
     const monthLabel =
-      cellDate.getDate() === 1 && !isCurrentMonth
+      cellDate.getDate() === 1 || i === 0
         ? cellDate.toLocaleDateString("en-US", { month: "short" })
         : undefined;
 
@@ -85,8 +71,9 @@ export function buildMonthGrid(
       isoDate: toIsoDate(normalized),
       dayNumber: cellDate.getDate(),
       isCurrentMonth,
-      isNextMonth,
+      isNextMonth: !isCurrentMonth && isUpcoming,
       isToday,
+      isTomorrow,
       isPast,
       isUpcoming,
       monthLabel,
@@ -94,6 +81,29 @@ export function buildMonthGrid(
   }
 
   return cells;
+}
+
+export function formatGridHeader(cells: DayCell[]): string {
+  if (cells.length === 0) return "";
+  const first = cells[0].date;
+  const last = cells[cells.length - 1].date;
+  const sameMonth =
+    first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
+
+  if (sameMonth) {
+    return first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  }
+
+  const sameYear = first.getFullYear() === last.getFullYear();
+  if (sameYear) {
+    const m1 = first.toLocaleDateString("en-US", { month: "short" });
+    const m2 = last.toLocaleDateString("en-US", { month: "short" });
+    return `${m1} – ${m2} ${first.getFullYear()}`;
+  }
+
+  const m1 = first.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  const m2 = last.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  return `${m1} – ${m2}`;
 }
 
 export function getWeekdayLabels(firstDayOfWeek: 0 | 1): string[] {
