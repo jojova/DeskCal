@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Settings } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, Settings } from "lucide-react";
 import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
@@ -58,7 +58,7 @@ export default function App() {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [status, setStatus] = useState<WallpaperStatus>({
     attached: false,
-    editMode: false,
+    editMode: true,
     fallbackMode: false,
     activeMonitor: 0,
   });
@@ -107,10 +107,22 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Persist UI settings
+  // Persist UI settings & sync native window margins
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  }, [settings]);
+    invoke("set_window_margins", {
+      left: settings.leftMargin,
+      right: settings.rightMargin,
+      top: settings.topMargin,
+      bottom: settings.bottomMargin,
+    }).catch(() => {});
+  }, [
+    settings.leftMargin,
+    settings.rightMargin,
+    settings.topMargin,
+    settings.bottomMargin,
+    settings,
+  ]);
 
   // Connect to Tauri Win32 & SQLite/Google backend
   useEffect(() => {
@@ -212,15 +224,7 @@ export default function App() {
   };
 
   return (
-    <div
-      className="h-screen w-screen flex flex-col box-border"
-      style={{
-        paddingLeft: `${settings.leftMargin}px`,
-        paddingRight: `${settings.rightMargin}px`,
-        paddingTop: `${settings.topMargin}px`,
-        paddingBottom: `${settings.bottomMargin}px`,
-      }}
-    >
+    <div className="h-screen w-screen flex flex-col box-border">
       <div
         className={`flex flex-col flex-1 min-h-0 rounded-2xl border p-5 backdrop-blur-md transition-colors ${
           isLight
@@ -237,13 +241,15 @@ export default function App() {
         <header className="flex items-center justify-between pb-4">
           <div className="flex items-baseline gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{rangeTitle}</h1>
-            <span
-              className={`text-xs font-medium ${
-                isLight ? "text-white/50" : "text-slate-900/50"
-              }`}
-            >
-              {status.editMode ? "Edit Mode · Esc to lock" : "Ctrl+Alt+C to edit"}
-            </span>
+            {!status.editMode && (
+              <span
+                className={`text-xs font-medium ${
+                  isLight ? "text-white/55" : "text-slate-900/55"
+                }`}
+              >
+                Click-through locked · Ctrl+Alt+C to unlock
+              </span>
+            )}
           </div>
 
           {status.editMode && (
@@ -333,13 +339,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => invoke("set_edit_mode", { editMode: false }).catch(() => {})}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   isLight
                     ? "bg-white/10 hover:bg-white/20"
                     : "bg-slate-900/10 hover:bg-slate-900/20"
                 }`}
+                title="Temporarily make calendar click-through (Ctrl+Alt+C to unlock)"
               >
-                Done
+                <Lock className="h-3 w-3" />
+                Lock
               </button>
             </div>
           )}

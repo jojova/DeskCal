@@ -38,12 +38,13 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
-        GetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM, HWND_NOTOPMOST,
-        MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
-        SetForegroundWindow, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        WM_NCCALCSIZE, WM_NCPAINT, WNDPROC, WS_BORDER, WS_CAPTION, WS_DLGFRAME, WS_EX_CLIENTEDGE,
-        WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-        WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+        GetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM,
+        MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW,
+        SW_HIDE, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
+        WM_NCCALCSIZE, WM_NCPAINT, WM_WINDOWPOSCHANGING, WNDPROC, WS_BORDER, WS_CAPTION,
+        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+        WS_SYSMENU, WS_THICKFRAME,
     };
     use windows::core::w;
 
@@ -60,6 +61,12 @@ mod imp {
         }
         if msg == WM_NCPAINT {
             return LRESULT(0);
+        }
+        if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0 {
+            // Keep DeskCal pinned to the desktop bottom layer even when clicked or scrolled
+            let wp = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+            wp.hwndInsertAfter = HWND_BOTTOM;
+            wp.flags &= !SWP_NOZORDER;
         }
         let orig = ORIG_WNDPROC.load(Ordering::Relaxed);
         if orig != 0 {
@@ -236,6 +243,7 @@ mod imp {
             let _ = SetParent(hwnd, HWND::default());
 
             if edit_mode {
+                // Interactive mode: receives clicks, scroll, and keyboard input while staying at HWND_BOTTOM
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
@@ -245,16 +253,14 @@ mod imp {
 
                 SetWindowPos(
                     hwnd,
-                    HWND_NOTOPMOST,
+                    HWND_BOTTOM,
                     x,
                     y,
                     width,
                     height,
-                    SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                 )
-                .map_err(|e| format!("Failed to position window in edit mode: {e}"))?;
-
-                let _ = SetForegroundWindow(hwnd);
+                .map_err(|e| format!("Failed to position interactive window: {e}"))?;
             } else {
                 // Wallpaper Mode: bottom-most click-through overlay over the real desktop wallpaper
                 ex_style |= (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;

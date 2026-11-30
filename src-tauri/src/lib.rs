@@ -27,6 +27,10 @@ struct AppState {
     fallback_mode: bool,
     active_monitor: usize,
     respect_taskbar: bool,
+    margin_left: i32,
+    margin_right: i32,
+    margin_top: i32,
+    margin_bottom: i32,
     status_message: Option<String>,
 }
 
@@ -35,10 +39,14 @@ impl Default for AppState {
         Self {
             window_hwnd: None,
             worker_w: None,
-            edit_mode: false,
+            edit_mode: true,
             fallback_mode: false,
             active_monitor: 0,
             respect_taskbar: true,
+            margin_left: 210,
+            margin_right: 28,
+            margin_top: 24,
+            margin_bottom: 24,
             status_message: None,
         }
     }
@@ -82,7 +90,13 @@ fn apply_state_and_emit<R: Runtime>(
     if state.active_monitor >= monitors.len() && !monitors.is_empty() {
         state.active_monitor = monitors.iter().position(|m| m.is_primary).unwrap_or(0);
     }
-    let rect = target_monitor_rect(&monitors, state.active_monitor, state.respect_taskbar);
+    let (mx, my, mw, mh) = target_monitor_rect(&monitors, state.active_monitor, state.respect_taskbar);
+    let rect = (
+        mx + state.margin_left,
+        my + state.margin_top,
+        (mw - state.margin_left - state.margin_right).max(360),
+        (mh - state.margin_top - state.margin_bottom).max(260),
+    );
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
     let status = build_status(state);
@@ -142,6 +156,25 @@ fn set_target_monitor(
     if let Some(respect) = respect_taskbar {
         guard.respect_taskbar = respect;
     }
+    apply_state_and_emit(&app, &mut guard)
+}
+
+#[tauri::command]
+fn set_window_margins(
+    app: AppHandle,
+    state: tauri::State<'_, Mutex<AppState>>,
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+) -> Result<WallpaperStatus, String> {
+    let mut guard = state
+        .lock()
+        .map_err(|_| "Failed to lock app state".to_string())?;
+    guard.margin_left = left;
+    guard.margin_right = right;
+    guard.margin_top = top;
+    guard.margin_bottom = bottom;
     apply_state_and_emit(&app, &mut guard)
 }
 
@@ -487,6 +520,7 @@ pub fn run() {
             set_edit_mode,
             toggle_edit_mode,
             set_target_monitor,
+            set_window_margins,
             reattach_wallpaper,
             get_auth_status,
             save_oauth_credentials,
