@@ -87,7 +87,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
               onClick={() => {
                 if (editMode) onSelectDay(cell.isoDate);
               }}
-              className={`group relative flex flex-col rounded-xl border p-2 transition-colors overflow-hidden ${cardSurface} ${
+              className={`group relative flex flex-col rounded-xl border p-1.5 transition-colors overflow-hidden ${cardSurface} ${
                 editMode
                   ? isLight
                     ? "cursor-pointer hover:bg-white/[0.14] hover:border-white/30"
@@ -139,8 +139,8 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                       cell.isPast ? "opacity-65" : "opacity-100"
                     } ${
                       isLight
-                        ? "bg-slate-950/55 text-white/95 hover:bg-slate-950/75"
-                        : "bg-white/80 text-slate-900 hover:bg-white"
+                        ? "bg-slate-950/60 text-white/95 hover:bg-slate-950/80"
+                        : "bg-white/85 text-slate-900 hover:bg-white"
                     }`}
                   >
                     <span
@@ -148,16 +148,16 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                       style={{ backgroundColor: ev.color }}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[11px] leading-tight line-clamp-2 font-medium break-words">
-                        {!ev.allDay && ev.startTime && (
-                          <span
-                            className={`mr-1 font-semibold ${
-                              isLight ? "text-sky-300/90" : "text-sky-700"
-                            }`}
-                          >
-                            {ev.startTime}
-                          </span>
-                        )}
+                      {!ev.allDay && ev.startTime && (
+                        <div
+                          className={`text-[10px] leading-none font-semibold mb-0.5 ${
+                            isLight ? "text-sky-300/90" : "text-sky-700"
+                          }`}
+                        >
+                          {ev.startTime}
+                        </div>
+                      )}
+                      <div className="text-[11px] leading-tight line-clamp-1 font-medium">
                         {ev.title}
                       </div>
                     </div>

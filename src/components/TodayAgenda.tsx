@@ -53,7 +53,7 @@ export const TodayAgenda: React.FC<TodayAgendaProps> = ({
         onClick={() => {
           if (editMode) onSelectEvent(ev);
         }}
-        className={`group relative flex w-full items-stretch gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+        className={`group relative flex w-full items-stretch gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${
           isLight
             ? "border-white/10 bg-white/[0.06] text-white"
             : "border-slate-900/10 bg-white/75 text-slate-900"
@@ -103,7 +103,7 @@ export const TodayAgenda: React.FC<TodayAgendaProps> = ({
 
   return (
     <aside
-      className={`flex w-[30%] min-w-[260px] max-w-[380px] shrink-0 flex-col rounded-2xl border p-4 min-h-0 ${
+      className={`flex w-[26%] min-w-[235px] max-w-[320px] shrink-0 flex-col rounded-2xl border p-3.5 min-h-0 ${
         isLight
           ? "border-sky-300/25 bg-sky-500/[0.08]"
           : "border-sky-600/25 bg-sky-500/[0.10]"
@@ -147,7 +147,7 @@ export const TodayAgenda: React.FC<TodayAgendaProps> = ({
       </div>
 
       {/* Today's Events */}
-      <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2 pr-0.5">
+      <div className="flex-1 min-h-0 overflow-y-auto py-2.5 space-y-1.5">
         {todayEvents.length === 0 ? (
           <p
             className={`text-xs py-4 ${

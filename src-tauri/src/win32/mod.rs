@@ -294,8 +294,8 @@ mod imp {
         let (x, y, width, _height) = monitor_rect;
         let pill_w = 78;
         let pill_h = 34;
-        let pill_x = x + width - pill_w - 44;
-        let pill_y = y + 40;
+        let pill_x = x + width - pill_w - 48;
+        let pill_y = y + 44;
 
         unsafe {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
