@@ -33,6 +33,7 @@ struct CachedAccessToken {
 
 pub struct AuthManager {
     access_token: Mutex<Option<CachedAccessToken>>,
+    cancel_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     http: reqwest::Client,
 }
 
@@ -53,7 +54,16 @@ impl AuthManager {
     pub fn new() -> Self {
         Self {
             access_token: Mutex::new(None),
+            cancel_tx: Mutex::new(None),
             http: reqwest::Client::new(),
+        }
+    }
+
+    pub fn cancel_sign_in(&self) {
+        if let Ok(mut guard) = self.cancel_tx.lock() {
+            if let Some(tx) = guard.take() {
+                let _ = tx.send(());
+            }
         }
     }
 
@@ -143,15 +153,27 @@ impl AuthManager {
             .append_pair("prompt", "consent")
             .append_pair("state", &expected_state);
 
+        self.cancel_sign_in();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        if let Ok(mut guard) = self.cancel_tx.lock() {
+            *guard = Some(tx);
+        }
+
         open_browser(auth_url.as_str())?;
 
-        // Wait up to 3 minutes for the browser redirect
-        let code = tokio::time::timeout(
-            Duration::from_secs(180),
-            accept_oauth_callback(&listener, &expected_state),
-        )
-        .await
-        .map_err(|_| "Google sign-in timed out after 3 minutes.".to_string())??;
+        // Wait up to 2 minutes for the browser redirect, or cancel immediately if requested
+        let code = tokio::select! {
+            res = accept_oauth_callback(&listener, &expected_state) => res,
+            _ = rx => Err("Google sign-in was cancelled.".to_string()),
+            _ = tokio::time::sleep(Duration::from_secs(120)) => {
+                Err("Google sign-in timed out. Please try again.".to_string())
+            }
+        };
+
+        if let Ok(mut guard) = self.cancel_tx.lock() {
+            *guard = None;
+        }
+        let code = code?;
 
         // Exchange authorization code for tokens
         let mut form = vec![
@@ -262,70 +284,81 @@ async fn accept_oauth_callback(
     listener: &TcpListener,
     expected_state: &str,
 ) -> Result<String, String> {
-    let (mut stream, _) = listener
-        .accept()
-        .await
-        .map_err(|e| format!("Failed to accept OAuth callback: {e}"))?;
+    loop {
+        let (mut stream, _) = listener
+            .accept()
+            .await
+            .map_err(|e| format!("Failed to accept OAuth callback: {e}"))?;
 
-    let mut buf = [0u8; 4096];
-    let n = stream
-        .read(&mut buf)
-        .await
-        .map_err(|e| format!("Failed to read OAuth callback request: {e}"))?;
-    let req_str = String::from_utf8_lossy(&buf[..n]);
-    let first_line = req_str.lines().next().unwrap_or("");
-    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+        let mut buf = [0u8; 4096];
+        let n = stream
+            .read(&mut buf)
+            .await
+            .map_err(|e| format!("Failed to read OAuth callback request: {e}"))?;
+        let req_str = String::from_utf8_lossy(&buf[..n]);
+        let first_line = req_str.lines().next().unwrap_or("");
+        let path = first_line.split_whitespace().nth(1).unwrap_or("/");
 
-    let parsed = Url::parse(&format!("http://127.0.0.1{path}"))
-        .map_err(|e| format!("Invalid callback URL: {e}"))?;
-
-    let mut code: Option<String> = None;
-    let mut state: Option<String> = None;
-    let mut error: Option<String> = None;
-
-    for (k, v) in parsed.query_pairs() {
-        match k.as_ref() {
-            "code" => code = Some(v.into_owned()),
-            "state" => state = Some(v.into_owned()),
-            "error" => error = Some(v.into_owned()),
-            _ => {}
+        // Ignore browser preconnects or /favicon.ico requests
+        if !path.starts_with("/callback") {
+            let _ = stream
+                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+            let _ = stream.shutdown().await;
+            continue;
         }
+
+        let parsed = Url::parse(&format!("http://127.0.0.1{path}"))
+            .map_err(|e| format!("Invalid callback URL: {e}"))?;
+
+        let mut code: Option<String> = None;
+        let mut state: Option<String> = None;
+        let mut error: Option<String> = None;
+
+        for (k, v) in parsed.query_pairs() {
+            match k.as_ref() {
+                "code" => code = Some(v.into_owned()),
+                "state" => state = Some(v.into_owned()),
+                "error" => error = Some(v.into_owned()),
+                _ => {}
+            }
+        }
+
+        let (status_line, body_html, result) = if let Some(err) = error {
+            (
+                "HTTP/1.1 400 Bad Request",
+                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Sign-in cancelled</h2><p>You can close this window and return to DeskCal.</p></body></html>",
+                Err(format!("Google sign-in was cancelled or blocked ({err}).")),
+            )
+        } else if state.as_deref() != Some(expected_state) {
+            (
+                "HTTP/1.1 400 Bad Request",
+                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Invalid OAuth state</h2><p>Please try signing in again from DeskCal.</p></body></html>",
+                Err("OAuth state mismatch.".to_string()),
+            )
+        } else if let Some(c) = code {
+            (
+                "HTTP/1.1 200 OK",
+                "<html><body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem'><h2>DeskCal connected!</h2><p>You can close this browser tab and return to your desktop.</p></body></html>",
+                Ok(c),
+            )
+        } else {
+            (
+                "HTTP/1.1 400 Bad Request",
+                "<html><body style='font-family:sans-serif;padding:2rem'><h2>Missing authorization code</h2></body></html>",
+                Err("Missing authorization code in OAuth callback.".to_string()),
+            )
+        };
+
+        let response = format!(
+            "{status_line}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_html}",
+            body_html.len()
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.shutdown().await;
+
+        return result;
     }
-
-    let (status_line, body_html, result) = if let Some(err) = error {
-        (
-            "HTTP/1.1 400 Bad Request",
-            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Sign-in cancelled</h2><p>You can close this window and return to DeskCal.</p></body></html>",
-            Err(format!("Google sign-in returned error: {err}")),
-        )
-    } else if state.as_deref() != Some(expected_state) {
-        (
-            "HTTP/1.1 400 Bad Request",
-            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Invalid OAuth state</h2><p>Please try signing in again from DeskCal.</p></body></html>",
-            Err("OAuth state mismatch.".to_string()),
-        )
-    } else if let Some(c) = code {
-        (
-            "HTTP/1.1 200 OK",
-            "<html><body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem'><h2>DeskCal connected!</h2><p>You can close this browser tab and return to your desktop.</p></body></html>",
-            Ok(c),
-        )
-    } else {
-        (
-            "HTTP/1.1 400 Bad Request",
-            "<html><body style='font-family:sans-serif;padding:2rem'><h2>Missing authorization code</h2></body></html>",
-            Err("Missing authorization code in OAuth callback.".to_string()),
-        )
-    };
-
-    let response = format!(
-        "{status_line}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_html}",
-        body_html.len()
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
-
-    result
 }
 
 fn random_base64url(num_bytes: usize) -> String {

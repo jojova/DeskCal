@@ -223,6 +223,11 @@ async fn start_google_signin(
 }
 
 #[tauri::command]
+fn cancel_google_signin(auth: tauri::State<'_, AuthManager>) {
+    auth.cancel_sign_in();
+}
+
+#[tauri::command]
 fn sign_out_google(
     app: AppHandle,
     auth: tauri::State<'_, AuthManager>,
@@ -508,6 +513,7 @@ pub fn run() {
             get_auth_status,
             save_oauth_credentials,
             start_google_signin,
+            cancel_google_signin,
             sign_out_google,
             list_calendars,
             set_calendar_selected,

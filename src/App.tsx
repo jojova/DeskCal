@@ -89,6 +89,23 @@ function MainCalendar() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [modalDate, setModalDate] = useState<string | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    kind: "info" | "error" | "success";
+  } | null>(null);
+
+  const showToast = useCallback(
+    (message: string, kind: "info" | "error" | "success" = "info") => {
+      setToast({ message, kind });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const refreshData = useCallback(async () => {
     try {
@@ -423,11 +440,17 @@ function MainCalendar() {
           onGoogleSignIn={async () => {
             await invoke("start_google_signin");
             await refreshData();
+            showToast("Google Calendar connected.", "success");
+          }}
+          onCancelGoogleSignIn={async () => {
+            await invoke("cancel_google_signin");
           }}
           onGoogleSignOut={async () => {
             await invoke("sign_out_google");
             await refreshData();
+            showToast("Signed out of Google Calendar.", "info");
           }}
+          onNotify={showToast}
           onSyncNow={handleSyncNow}
           onToggleCalendar={async (calendarId, selected) => {
             await invoke("set_calendar_selected", { calendarId, selected });
@@ -435,6 +458,27 @@ function MainCalendar() {
           }}
           onClose={() => setSettingsOpen(false)}
         />
+      )}
+
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-[60] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-2xl backdrop-blur-md ${
+            toast.kind === "error"
+              ? "border-rose-400/35 bg-rose-950/90 text-rose-100"
+              : toast.kind === "success"
+                ? "border-emerald-400/35 bg-emerald-950/90 text-emerald-100"
+                : "border-white/20 bg-slate-900/90 text-white"
+          }`}
+        >
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-white/60 hover:text-white"
+          >
+            ×
+          </button>
+        </div>
       )}
     </div>
   );

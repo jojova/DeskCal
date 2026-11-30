@@ -21,9 +21,11 @@ interface SettingsDrawerProps {
   onReattach: () => void;
   onSaveOAuth: (clientId: string, clientSecret?: string) => Promise<void>;
   onGoogleSignIn: () => Promise<void>;
+  onCancelGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onToggleCalendar: (calendarId: string, selected: boolean) => Promise<void>;
+  onNotify: (message: string, kind?: "info" | "error" | "success") => void;
   onClose: () => void;
 }
 
@@ -40,9 +42,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onReattach,
   onSaveOAuth,
   onGoogleSignIn,
+  onCancelGoogleSignIn,
   onGoogleSignOut,
   onSyncNow,
   onToggleCalendar,
+  onNotify,
   onClose,
 }) => {
   const [clientId, setClientId] = useState(authStatus.clientId ?? "");
@@ -82,10 +86,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       }
       await onGoogleSignIn();
     } catch (err) {
-      setAuthError(String(err));
+      const msg = String(err);
+      setAuthError(msg);
+      onNotify(msg, msg.toLowerCase().includes("cancelled") ? "info" : "error");
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handleCancelSignIn = async () => {
+    await onCancelGoogleSignIn().catch(() => {});
+    setAuthBusy(false);
   };
 
   const handleSignOut = async () => {
@@ -140,15 +151,26 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {!authStatus.signedIn ? (
               <div className="space-y-2.5">
                 {authStatus.hasClientId && (
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={handleConnect}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
-                  >
-                    <LogIn className="h-3.5 w-3.5" />
-                    {authBusy ? "Waiting for browser..." : "Sign in with Google"}
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={handleConnect}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      {authBusy ? "Waiting for browser..." : "Sign in with Google"}
+                    </button>
+                    {authBusy && (
+                      <button
+                        type="button"
+                        onClick={handleCancelSignIn}
+                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white/80 hover:bg-white/10"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 <p className="text-[11px] text-white/50 leading-relaxed">
