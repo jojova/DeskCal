@@ -85,11 +85,18 @@ fn apply_state_and_emit<R: Runtime>(
         state.active_monitor = monitors.iter().position(|m| m.is_primary).unwrap_or(0);
     }
     let rect = target_monitor_rect(&monitors, state.active_monitor, state.respect_taskbar);
-    // Position edit-pill before main in Wallpaper Mode so main (HWND_BOTTOM) sits behind edit-pill
-    if let Some(pill) = state.pill_hwnd {
-        let _ = position_edit_pill(pill, !state.edit_mode, rect);
-    }
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
+
+    if let Some(pill_win) = app.get_webview_window("edit-pill") {
+        if state.edit_mode {
+            let _ = pill_win.hide();
+        } else {
+            let _ = pill_win.show();
+        }
+    }
+    if let Some(pill) = state.pill_hwnd {
+        let _ = position_edit_pill(pill, hwnd, !state.edit_mode, rect);
+    }
 
     let status = build_status(state);
     let _ = app.emit("wallpaper-status", &status);
@@ -465,6 +472,7 @@ pub fn run() {
                                 guard.status_message = Some(err);
                             }
                         }
+                        let _ = window.show();
                         let _ = apply_state_and_emit(app.handle(), &mut guard);
                     }
                 }

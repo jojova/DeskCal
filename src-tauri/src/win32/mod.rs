@@ -32,7 +32,7 @@ mod imp {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::sync::atomic::{AtomicIsize, Ordering};
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
@@ -286,6 +286,7 @@ mod imp {
 
     pub fn position_edit_pill(
         pill: SafeHwnd,
+        main_window: SafeHwnd,
         visible: bool,
         monitor_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
@@ -311,6 +312,21 @@ mod imp {
 
             SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position edit pill: {e}"))?;
+
+            if visible {
+                // Explicitly place main immediately behind edit-pill so edit-pill is always clickable
+                let _ = SetWindowPos(
+                    main_window.as_hwnd(),
+                    hwnd,
+                    0,
+                    0,
+                    0,
+                    0,
+                    windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE
+                        | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE
+                        | SWP_NOACTIVATE,
+                );
+            }
         }
 
         Ok(())
@@ -349,6 +365,7 @@ mod imp {
 
     pub fn position_edit_pill(
         _pill: SafeHwnd,
+        _main_window: SafeHwnd,
         _visible: bool,
         _monitor_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
