@@ -340,6 +340,28 @@ fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(hasher.finalize())
 }
 
+fn read_dotenv_var(key: &str) -> Option<String> {
+    for path in [".env", "../.env"] {
+        if let Ok(contents) = std::fs::read_to_string(path) {
+            for line in contents.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, v)) = trimmed.split_once('=') {
+                    if k.trim() == key {
+                        let val = v.trim().trim_matches('"').trim_matches('\'').trim();
+                        if !val.is_empty() {
+                            return Some(val.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn built_in_client_id() -> Option<String> {
     std::env::var("DESKCAL_GOOGLE_CLIENT_ID")
         .ok()
@@ -349,6 +371,7 @@ fn built_in_client_id() -> Option<String> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
         })
+        .or_else(|| read_dotenv_var("DESKCAL_GOOGLE_CLIENT_ID"))
 }
 
 fn built_in_client_secret() -> Option<String> {
@@ -360,6 +383,7 @@ fn built_in_client_secret() -> Option<String> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
         })
+        .or_else(|| read_dotenv_var("DESKCAL_GOOGLE_CLIENT_SECRET"))
 }
 
 fn resolve_oauth_credentials(db: &Database) -> Result<(String, Option<String>), String> {
