@@ -22,6 +22,19 @@
         "resizable": false,
         "shadow": false,
         "visible": false
+      },
+      {
+        "label": "edit-pill",
+        "title": "DeskCal Edit",
+        "url": "/?pill=1",
+        "width": 78,
+        "height": 34,
+        "decorations": false,
+        "transparent": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "visible": false
       }
     ],
     "security": {

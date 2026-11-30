@@ -37,11 +37,9 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOP,
-        HWND_TOPMOST, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        HWND_TOPMOST, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_HIDEWINDOW, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent, SetWindowLongPtrW,
-        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_CHILD, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
-        WS_SYSMENU, WS_THICKFRAME,
+        SetWindowPos, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
@@ -201,16 +199,6 @@ mod imp {
 
         unsafe {
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-            // Keep WS_POPUP (never WS_CHILD) so DWM/WebView2 per-pixel alpha transparency works,
-            // and strip all frame/caption bits so no titlebar is ever drawn.
-            let chrome_mask = (WS_CHILD.0
-                | WS_CAPTION.0
-                | WS_THICKFRAME.0
-                | WS_MINIMIZEBOX.0
-                | WS_MAXIMIZEBOX.0
-                | WS_SYSMENU.0) as isize;
-            style = (style & !chrome_mask) | (WS_POPUP.0 as isize);
 
             if edit_mode {
                 // Temporarily unparent so the window sits above desktop icons and accepts input
@@ -220,7 +208,6 @@ mod imp {
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
 
-                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                 SetWindowPos(
@@ -230,7 +217,7 @@ mod imp {
                     y,
                     width,
                     height,
-                    SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                    SWP_SHOWWINDOW,
                 )
                 .map_err(|e| format!("Failed to position window in edit mode: {e}"))?;
 
@@ -242,7 +229,6 @@ mod imp {
                     let worker_hwnd = worker.as_hwnd();
                     let _ = SetParent(hwnd, worker_hwnd);
 
-                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                     // Convert screen coordinates to WorkerW client coordinates for multi-monitor accuracy
@@ -261,13 +247,12 @@ mod imp {
                         pt.y,
                         width,
                         height,
-                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
                     .map_err(|e| format!("Failed to attach window to WorkerW: {e}"))?;
                 } else {
                     // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
                     let _ = SetParent(hwnd, HWND::default());
-                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
                     SetWindowPos(
@@ -277,7 +262,7 @@ mod imp {
                         y,
                         width,
                         height,
-                        SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
                     .map_err(|e| format!("Failed to position fallback window: {e}"))?;
                 }
@@ -291,6 +276,37 @@ mod imp {
         unsafe {
             let _ = SetParent(window.as_hwnd(), HWND::default());
         }
+    }
+
+    pub fn position_edit_pill(
+        pill: SafeHwnd,
+        visible: bool,
+        monitor_rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        let hwnd = pill.as_hwnd();
+        let (x, y, width, _height) = monitor_rect;
+        let pill_w = 78;
+        let pill_h = 34;
+        let pill_x = x + width - pill_w - 44;
+        let pill_y = y + 40;
+
+        unsafe {
+            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
+            ex_style |= (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+            let flags = if visible {
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
+            } else {
+                SWP_NOACTIVATE | SWP_HIDEWINDOW
+            };
+
+            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
+                .map_err(|e| format!("Failed to position edit pill: {e}"))?;
+        }
+
+        Ok(())
     }
 }
 
@@ -323,6 +339,17 @@ mod imp {
     }
 
     pub fn detach_on_exit(_window: SafeHwnd) {}
+
+    pub fn position_edit_pill(
+        _pill: SafeHwnd,
+        _visible: bool,
+        _monitor_rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
-pub use imp::{apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors, SafeHwnd};
+pub use imp::{
+    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors,
+    position_edit_pill, SafeHwnd,
+};
