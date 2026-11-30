@@ -310,23 +310,10 @@ mod imp {
                 SWP_NOACTIVATE | SWP_HIDEWINDOW
             };
 
-            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
+            // Use HWND_TOP (not HWND_BOTTOM) so edit-pill stays above Progman/SysListView32
+            // on the desktop while still remaining behind any active foreground app windows.
+            SetWindowPos(hwnd, HWND_TOP, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position edit pill: {e}"))?;
-
-            if visible {
-                // Explicitly place main immediately behind edit-pill so edit-pill is always clickable
-                let _ = SetWindowPos(
-                    main_window.as_hwnd(),
-                    hwnd,
-                    0,
-                    0,
-                    0,
-                    0,
-                    windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE
-                        | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE
-                        | SWP_NOACTIVATE,
-                );
-            }
         }
 
         Ok(())
