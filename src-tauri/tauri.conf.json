@@ -22,6 +22,19 @@
         "resizable": false,
         "shadow": false,
         "visible": false
+      },
+      {
+        "label": "unlock-pill",
+        "title": "DeskCal Unlock",
+        "url": "/?unlock=1",
+        "width": 86,
+        "height": 32,
+        "decorations": false,
+        "transparent": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "visible": false
       }
     ],
     "security": {

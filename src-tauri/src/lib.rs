@@ -17,11 +17,12 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_opener::OpenerExt;
 use win32::{
     MonitorInfo, SafeHwnd, WallpaperStatus, apply_window_mode, detach_on_exit, find_worker_w,
-    hwnd_from_raw, list_monitors,
+    hwnd_from_raw, list_monitors, position_unlock_pill,
 };
 
 struct AppState {
     window_hwnd: Option<SafeHwnd>,
+    pill_hwnd: Option<SafeHwnd>,
     worker_w: Option<SafeHwnd>,
     edit_mode: bool,
     fallback_mode: bool,
@@ -38,6 +39,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             window_hwnd: None,
+            pill_hwnd: None,
             worker_w: None,
             edit_mode: true,
             fallback_mode: false,
@@ -98,6 +100,17 @@ fn apply_state_and_emit<R: Runtime>(
         (mh - state.margin_top - state.margin_bottom).max(260),
     );
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
+
+    if let Some(pill_win) = app.get_webview_window("unlock-pill") {
+        if state.edit_mode {
+            let _ = pill_win.hide();
+        } else {
+            let _ = pill_win.show();
+        }
+    }
+    if let Some(pill) = state.pill_hwnd {
+        let _ = position_unlock_pill(pill, !state.edit_mode, rect);
+    }
 
     let status = build_status(state);
     let _ = app.emit("wallpaper-status", &status);
@@ -460,6 +473,14 @@ pub fn run() {
                 eprintln!("Warning: could not register Ctrl+Alt+C global shortcut: {err}");
             }
 
+            #[cfg(target_os = "windows")]
+            let pill_raw_hwnd = app
+                .get_webview_window("unlock-pill")
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| hwnd_from_raw(h.0 as isize));
+            #[cfg(not(target_os = "windows"))]
+            let pill_raw_hwnd: Option<SafeHwnd> = None;
+
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 let raw_hwnd = window
@@ -475,6 +496,7 @@ pub fn run() {
                 if let Some(state) = app.try_state::<Mutex<AppState>>() {
                     if let Ok(mut guard) = state.lock() {
                         guard.window_hwnd = Some(hwnd_from_raw(raw_hwnd));
+                        guard.pill_hwnd = pill_raw_hwnd;
                         guard.active_monitor = primary_idx;
                         match find_worker_w() {
                             Ok(worker) => {

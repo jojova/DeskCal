@@ -37,8 +37,8 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWL_EXSTYLE, HWND_BOTTOM,
-        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
-        SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED,
+        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SW_HIDE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
@@ -215,6 +215,39 @@ mod imp {
     }
 
     pub fn detach_on_exit(_window: SafeHwnd) {}
+
+    pub fn position_unlock_pill(
+        pill: SafeHwnd,
+        visible: bool,
+        window_rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        let hwnd = pill.as_hwnd();
+        let (x, y, width, _height) = window_rect;
+        let pill_w = 86;
+        let pill_h = 32;
+        let pill_x = x + width - pill_w - 20;
+        let pill_y = y + 20;
+
+        unsafe {
+            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            ex_style &= !(WS_EX_LAYERED.0 as isize);
+            ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
+            ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
+            ex_style |= WS_EX_TOOLWINDOW.0 as isize;
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+
+            let flags = if visible {
+                SWP_SHOWWINDOW
+            } else {
+                SWP_NOACTIVATE | SWP_HIDEWINDOW
+            };
+
+            SetWindowPos(hwnd, HWND_NOTOPMOST, pill_x, pill_y, pill_w, pill_h, flags)
+                .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -246,8 +279,17 @@ mod imp {
     }
 
     pub fn detach_on_exit(_window: SafeHwnd) {}
+
+    pub fn position_unlock_pill(
+        _pill: SafeHwnd,
+        _visible: bool,
+        _window_rect: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub use imp::{
-    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors, SafeHwnd,
+    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors,
+    position_unlock_pill, SafeHwnd,
 };
