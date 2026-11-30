@@ -31,19 +31,52 @@ mod imp {
     use super::MonitorInfo;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT, WPARAM};
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, HWND_BOTTOM, HWND_NOTOPMOST,
+        CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
+        GetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM, HWND_NOTOPMOST,
         HWND_TOP, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
         SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent,
-        SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, WS_BORDER, WS_CAPTION,
+        SetWindowLongPtrW, SetWindowPos, WM_NCCALCSIZE, WNDPROC, WS_BORDER, WS_CAPTION,
         WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW,
         WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP, WS_THICKFRAME,
     };
     use windows::core::w;
+
+    static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+
+    unsafe extern "system" fn borderless_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+            return LRESULT(0);
+        }
+        let orig = ORIG_WNDPROC.load(Ordering::Relaxed);
+        if orig != 0 {
+            let proc_fn: WNDPROC = unsafe { std::mem::transmute(orig) };
+            unsafe { CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam) }
+        } else {
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+    }
+
+    fn ensure_borderless_subclass(hwnd: HWND) {
+        if ORIG_WNDPROC.load(Ordering::Relaxed) == 0 {
+            unsafe {
+                let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, borderless_wndproc as *const () as isize);
+                if prev != 0 {
+                    ORIG_WNDPROC.store(prev, Ordering::Relaxed);
+                }
+            }
+        }
+    }
 
     #[repr(transparent)]
     #[derive(Clone, Copy)]
@@ -121,11 +154,12 @@ mod imp {
             }
 
             let mut result = 0usize;
+            // Classic Windows 10 message first so existing wallpaper stays intact
             let _ = SendMessageTimeoutW(
                 progman,
                 0x052C,
-                WPARAM(0xD),
-                LPARAM(0x1),
+                WPARAM(0),
+                LPARAM(0),
                 SMTO_NORMAL,
                 1000,
                 Some(&mut result),
@@ -135,12 +169,12 @@ mod imp {
                 return Ok(SafeHwnd(worker.0 as isize));
             }
 
-            // Fallback message format for older/alternate shell builds
+            // Windows 11 / alternate shell builds
             let _ = SendMessageTimeoutW(
                 progman,
                 0x052C,
-                WPARAM(0),
-                LPARAM(0),
+                WPARAM(0xD),
+                LPARAM(0x1),
                 SMTO_NORMAL,
                 1000,
                 Some(&mut result),
@@ -200,6 +234,7 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
+            ensure_borderless_subclass(hwnd);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let frame_mask =

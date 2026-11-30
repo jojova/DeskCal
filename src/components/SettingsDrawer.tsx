@@ -107,9 +107,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-88 flex-col border-l border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl overflow-y-auto"
+        className="flex h-full w-88 flex-col border-l border-white/15 bg-slate-900/95 p-4 text-white shadow-2xl overflow-y-auto"
       >
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center justify-between mb-3.5">
           <h2 className="text-sm font-semibold tracking-wide">DeskCal Settings</h2>
           <button
             type="button"
@@ -120,7 +120,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </button>
         </div>
 
-        <div className="space-y-5 text-xs">
+        <div className="space-y-3.5 text-xs">
           {/* Google Calendar Integration */}
           <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
             <div className="flex items-center justify-between">
@@ -289,7 +289,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           {/* Safe Margins (to clear desktop icons) */}
-          <div className="space-y-2.5">
+          <div className="space-y-1.5">
             <h3 className="font-semibold text-white/80 uppercase tracking-wider text-[10px]">
               Desktop Margins (px)
             </h3>
@@ -321,7 +321,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           {/* Appearance */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <h3 className="font-semibold text-white/80 uppercase tracking-wider text-[10px]">
               Appearance
             </h3>

@@ -64,9 +64,9 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
             dateTextClass = isLight ? "text-white font-bold" : "text-slate-950 font-bold";
           } else if (cell.isPast) {
             cardSurface = isLight
-              ? "bg-white/[0.02] border-white/[0.04]"
-              : "bg-slate-900/[0.02] border-slate-900/[0.05]";
-            dateTextClass = isLight ? "text-white/35" : "text-slate-900/35";
+              ? "bg-white/[0.03] border-white/[0.06]"
+              : "bg-slate-900/[0.03] border-slate-900/[0.06]";
+            dateTextClass = isLight ? "text-white/55" : "text-slate-900/50";
           } else if (!cell.isCurrentMonth && cell.isNextMonth) {
             cardSurface = isLight
               ? "bg-white/[0.03] border-white/[0.06]"
