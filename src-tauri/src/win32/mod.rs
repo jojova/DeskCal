@@ -39,11 +39,11 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
         GetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM, HWND_NOTOPMOST,
-        HWND_TOP, MONITORINFOF_PRIMARY, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
-        SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetParent,
-        SetWindowLongPtrW, SetWindowPos, WM_NCCALCSIZE, WNDPROC, WS_BORDER, WS_CAPTION,
-        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP, WS_THICKFRAME,
+        MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SW_HIDE, SetForegroundWindow, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        WM_NCCALCSIZE, WM_NCPAINT, WNDPROC, WS_BORDER, WS_CAPTION, WS_DLGFRAME, WS_EX_CLIENTEDGE,
+        WS_EX_NOACTIVATE, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE,
+        WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
     };
     use windows::core::w;
 
@@ -56,6 +56,9 @@ mod imp {
         lparam: LPARAM,
     ) -> LRESULT {
         if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+            return LRESULT(0);
+        }
+        if msg == WM_NCPAINT {
             return LRESULT(0);
         }
         let orig = ORIG_WNDPROC.load(Ordering::Relaxed);
@@ -143,8 +146,8 @@ mod imp {
         monitors
     }
 
-    /// Locate the Win32 `WorkerW` window behind `SHELLDLL_DefView` (desktop icons).
-    /// Supports Windows 10 (sibling `WorkerW`) and Windows 11 24H2+ (child `WorkerW` under `Progman`).
+    /// Locate the desktop layer (`Progman` or `WorkerW` hosting `SHELLDLL_DefView`)
+    /// without spawning a blank opaque `WorkerW` over the user's wallpaper.
     pub fn find_worker_w() -> Result<SafeHwnd, String> {
         unsafe {
             let progman = FindWindowW(w!("Progman"), None)
@@ -153,74 +156,60 @@ mod imp {
                 return Err("Progman window handle is null.".to_string());
             }
 
-            let mut result = 0usize;
-            // Classic Windows 10 message first so existing wallpaper stays intact
-            let _ = SendMessageTimeoutW(
-                progman,
-                0x052C,
-                WPARAM(0),
-                LPARAM(0),
-                SMTO_NORMAL,
-                1000,
-                Some(&mut result),
-            );
-
-            if let Some(worker) = find_sibling_worker_w() {
-                return Ok(SafeHwnd(worker.0 as isize));
+            // If an earlier 0x052C spawned a blank sibling WorkerW covering the wallpaper, hide it
+            if let Some((shelldll_parent, blank_worker)) = find_shelldll_parent_and_blank_worker() {
+                if let Some(blank) = blank_worker {
+                    let _ = ShowWindow(blank, SW_HIDE);
+                }
+                return Ok(SafeHwnd(shelldll_parent.0 as isize));
             }
 
-            // Windows 11 / alternate shell builds
-            let _ = SendMessageTimeoutW(
-                progman,
-                0x052C,
-                WPARAM(0xD),
-                LPARAM(0x1),
-                SMTO_NORMAL,
-                1000,
-                Some(&mut result),
-            );
-
-            if let Some(worker) = find_sibling_worker_w() {
-                return Ok(SafeHwnd(worker.0 as isize));
-            }
-
-            // Windows 11 24H2+ fallback: WorkerW may be parented directly under Progman
-            if let Ok(worker) = FindWindowExW(progman, HWND::default(), w!("WorkerW"), None) {
-                if !worker.0.is_null() {
-                    return Ok(SafeHwnd(worker.0 as isize));
+            // Direct child of Progman fallback
+            if let Ok(def_view) = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), None) {
+                if !def_view.0.is_null() {
+                    return Ok(SafeHwnd(progman.0 as isize));
                 }
             }
 
-            Err("Could not locate desktop WorkerW layer on this Windows build.".to_string())
+            Err("Could not locate desktop SHELLDLL_DefView layer on this Windows build.".to_string())
         }
     }
 
-    unsafe fn find_sibling_worker_w() -> Option<HWND> {
-        let mut found: HWND = HWND::default();
+    unsafe fn find_shelldll_parent_and_blank_worker() -> Option<(HWND, Option<HWND>)> {
+        struct SearchResult {
+            parent: HWND,
+            blank_worker: Option<HWND>,
+        }
+        let mut res = SearchResult {
+            parent: HWND::default(),
+            blank_worker: None,
+        };
+
         unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-            let target = unsafe { &mut *(lparam.0 as *mut HWND) };
+            let target = unsafe { &mut *(lparam.0 as *mut SearchResult) };
             if let Ok(def_view) =
                 unsafe { FindWindowExW(hwnd, HWND::default(), w!("SHELLDLL_DefView"), None) }
             {
                 if !def_view.0.is_null() {
+                    target.parent = hwnd;
                     if let Ok(worker) =
                         unsafe { FindWindowExW(HWND::default(), hwnd, w!("WorkerW"), None) }
                     {
                         if !worker.0.is_null() {
-                            *target = worker;
-                            return BOOL(0);
+                            target.blank_worker = Some(worker);
                         }
                     }
+                    return BOOL(0);
                 }
             }
             BOOL(1)
         }
 
-        let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(&mut found as *mut _ as isize)) };
-        if found.0.is_null() {
+        let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(&mut res as *mut _ as isize)) };
+        if res.parent.0.is_null() {
             None
         } else {
-            Some(found)
+            Some((res.parent, res.blank_worker))
         }
     }
 
@@ -237,8 +226,13 @@ mod imp {
             ensure_borderless_subclass(hwnd);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-            let frame_mask =
-                (WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0) as isize;
+            let frame_mask = (WS_CAPTION.0
+                | WS_THICKFRAME.0
+                | WS_BORDER.0
+                | WS_DLGFRAME.0
+                | WS_SYSMENU.0
+                | WS_MINIMIZEBOX.0
+                | WS_MAXIMIZEBOX.0) as isize;
             style = (style & !frame_mask) | (WS_POPUP.0 as isize);
 
             let edge_mask =
@@ -288,16 +282,27 @@ mod imp {
                     );
                     let pt = pts[0];
 
+                    // Place DeskCal immediately behind SHELLDLL_DefView (desktop icons)
+                    let insert_after = FindWindowExW(
+                        worker_hwnd,
+                        HWND::default(),
+                        w!("SHELLDLL_DefView"),
+                        None,
+                    )
+                    .ok()
+                    .filter(|h| !h.0.is_null())
+                    .unwrap_or(HWND_BOTTOM);
+
                     SetWindowPos(
                         hwnd,
-                        HWND_TOP,
+                        insert_after,
                         pt.x,
                         pt.y,
                         width,
                         height,
                         SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
-                    .map_err(|e| format!("Failed to attach window to WorkerW: {e}"))?;
+                    .map_err(|e| format!("Failed to attach window to desktop layer: {e}"))?;
                 } else {
                     // Safe fallback mode: bottom-most click-through window if WorkerW is unavailable
                     let _ = SetParent(hwnd, HWND::default());
