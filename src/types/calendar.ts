@@ -35,6 +35,7 @@ export interface CalendarInfo {
 export interface AuthStatus {
   signedIn: boolean;
   hasClientId: boolean;
+  hasBuiltInOAuth: boolean;
   clientId?: string | null;
 }
 

@@ -22,6 +22,7 @@ const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
 pub struct AuthStatus {
     pub signed_in: bool,
     pub has_client_id: bool,
+    pub has_built_in_oauth: bool,
     pub client_id: Option<String>,
 }
 
@@ -61,13 +62,19 @@ impl AuthManager {
     }
 
     pub fn get_status(&self, db: &Database) -> Result<AuthStatus, String> {
-        let client_id = db.get_config("google_client_id")?;
-        let has_client_id = client_id.as_ref().is_some_and(|s| !s.trim().is_empty());
+        let custom_id = db
+            .get_config("google_client_id")?
+            .filter(|s| !s.trim().is_empty());
+        let built_in_id = built_in_client_id();
+        let has_built_in_oauth = built_in_id.is_some();
+        let has_client_id = custom_id.is_some() || has_built_in_oauth;
         let signed_in = get_keyring_secret(KEYRING_REFRESH_USER)?.is_some();
+
         Ok(AuthStatus {
             signed_in,
             has_client_id,
-            client_id,
+            has_built_in_oauth,
+            client_id: custom_id,
         })
     }
 
@@ -108,11 +115,7 @@ impl AuthManager {
     where
         F: FnOnce(&str) -> Result<(), String>,
     {
-        let client_id = db
-            .get_config("google_client_id")?
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "Please enter your Google OAuth Client ID in Settings first.".to_string())?;
-        let client_secret = get_keyring_secret(KEYRING_SECRET_USER)?;
+        let (client_id, client_secret) = resolve_oauth_credentials(db)?;
 
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -211,13 +214,9 @@ impl AuthManager {
             }
         }
 
-        let client_id = db
-            .get_config("google_client_id")?
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "Google OAuth Client ID is not configured.".to_string())?;
+        let (client_id, client_secret) = resolve_oauth_credentials(db)?;
         let refresh_token = get_keyring_secret(KEYRING_REFRESH_USER)?
             .ok_or_else(|| "Not signed in to Google Calendar.".to_string())?;
-        let client_secret = get_keyring_secret(KEYRING_SECRET_USER)?;
 
         let mut form = vec![
             ("client_id", client_id.as_str()),
@@ -339,6 +338,44 @@ fn pkce_challenge(verifier: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(verifier.as_bytes());
     URL_SAFE_NO_PAD.encode(hasher.finalize())
+}
+
+fn built_in_client_id() -> Option<String> {
+    std::env::var("DESKCAL_GOOGLE_CLIENT_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            option_env!("DESKCAL_GOOGLE_CLIENT_ID")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+}
+
+fn built_in_client_secret() -> Option<String> {
+    std::env::var("DESKCAL_GOOGLE_CLIENT_SECRET")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            option_env!("DESKCAL_GOOGLE_CLIENT_SECRET")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+}
+
+fn resolve_oauth_credentials(db: &Database) -> Result<(String, Option<String>), String> {
+    if let Some(custom_id) = db
+        .get_config("google_client_id")?
+        .filter(|s| !s.trim().is_empty())
+    {
+        let custom_secret = get_keyring_secret(KEYRING_SECRET_USER)?;
+        return Ok((custom_id, custom_secret));
+    }
+
+    if let Some(built_in_id) = built_in_client_id() {
+        return Ok((built_in_id, built_in_client_secret()));
+    }
+
+    Err("No Google OAuth Client ID configured. Enter one under Custom OAuth in Settings, or use DeskCal locally.".to_string())
 }
 
 fn set_keyring_secret(account: &str, secret: &str) -> Result<(), String> {

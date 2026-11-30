@@ -47,6 +47,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 }) => {
   const [clientId, setClientId] = useState(authStatus.clientId ?? "");
   const [clientSecret, setClientSecret] = useState("");
+  const [showCustomOAuth, setShowCustomOAuth] = useState(!authStatus.hasClientId);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -129,51 +130,79 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </span>
               <span
                 className={`text-[11px] font-semibold ${
-                  authStatus.signedIn ? "text-emerald-400" : "text-white/50"
+                  authStatus.signedIn ? "text-emerald-400" : "text-white/55"
                 }`}
               >
-                {authStatus.signedIn ? "Connected" : "Not signed in"}
+                {authStatus.signedIn ? "Connected" : "Local Mode (Offline)"}
               </span>
             </div>
 
             {!authStatus.signedIn ? (
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  placeholder="Google OAuth Client ID"
-                  value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
-                  className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
-                />
-                <input
-                  type="password"
-                  placeholder="Client Secret (optional / from JSON)"
-                  value={clientSecret}
-                  onChange={(e) => setClientSecret(e.target.value)}
-                  className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
-                />
-
-                <div className="flex gap-2">
-                  <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10">
-                    <Upload className="h-3 w-3" />
-                    Import JSON
-                    <input
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={handleImportJson}
-                      className="hidden"
-                    />
-                  </label>
+              <div className="space-y-2.5">
+                {authStatus.hasClientId && (
                   <button
                     type="button"
-                    disabled={authBusy || !clientId.trim()}
+                    disabled={authBusy}
                     onClick={handleConnect}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
                   >
-                    <LogIn className="h-3 w-3" />
-                    {authBusy ? "Waiting..." : "Sign In"}
+                    <LogIn className="h-3.5 w-3.5" />
+                    {authBusy ? "Waiting for browser..." : "Sign in with Google"}
                   </button>
-                </div>
+                )}
+
+                <p className="text-[11px] text-white/50 leading-relaxed">
+                  Optional: events already save locally offline without signing in.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCustomOAuth((v) => !v)}
+                  className="text-[11px] font-medium text-sky-300/80 hover:text-sky-300"
+                >
+                  {showCustomOAuth ? "Hide Custom OAuth" : "Use Custom OAuth Client ID"}
+                </button>
+
+                {showCustomOAuth && (
+                  <div className="space-y-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Google OAuth Client ID"
+                      value={clientId}
+                      onChange={(e) => setClientId(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Client Secret (optional / from JSON)"
+                      value={clientSecret}
+                      onChange={(e) => setClientSecret(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                    />
+
+                    <div className="flex gap-2">
+                      <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10">
+                        <Upload className="h-3 w-3" />
+                        Import JSON
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          onChange={handleImportJson}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={authBusy || !clientId.trim()}
+                        onClick={handleConnect}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                      >
+                        <LogIn className="h-3 w-3" />
+                        {authBusy ? "Waiting..." : "Save & Sign In"}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2.5">

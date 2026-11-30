@@ -49,6 +49,7 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     signedIn: false,
     hasClientId: false,
+    hasBuiltInOAuth: false,
   });
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -274,7 +275,7 @@ export default function App() {
 
               <div className="mx-1 h-4 w-px bg-current opacity-15" />
 
-              {authStatus.signedIn && (
+              {authStatus.signedIn ? (
                 <button
                   type="button"
                   disabled={syncing}
@@ -285,6 +286,19 @@ export default function App() {
                   title="Sync Google Calendar"
                 >
                   <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                    isLight
+                      ? "border border-white/15 bg-white/5 hover:bg-white/15"
+                      : "border border-slate-900/15 bg-slate-900/5 hover:bg-slate-900/15"
+                  }`}
+                  title="Connect Google Calendar (optional)"
+                >
+                  Connect Google
                 </button>
               )}
 
