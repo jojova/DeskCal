@@ -103,17 +103,31 @@ fn apply_state_and_emit<R: Runtime>(
         (mw - state.margin_left - state.margin_right).max(360),
         (mh - state.margin_top - state.margin_bottom).max(260),
     );
-    if let Some(pill) = state.pill_hwnd {
-        let _ = position_unlock_pill(
-            pill,
-            hwnd,
-            state.worker_w,
-            !state.edit_mode,
-            rect,
-            (state.lock_right_css, state.lock_top_css),
-        );
+    if state.edit_mode {
+        apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
+        if let Some(pill) = state.pill_hwnd {
+            let _ = position_unlock_pill(
+                pill,
+                hwnd,
+                state.worker_w,
+                false,
+                rect,
+                (state.lock_right_css, state.lock_top_css),
+            );
+        }
+    } else {
+        if let Some(pill) = state.pill_hwnd {
+            let _ = position_unlock_pill(
+                pill,
+                hwnd,
+                state.worker_w,
+                true,
+                rect,
+                (state.lock_right_css, state.lock_top_css),
+            );
+        }
+        apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
     }
-    apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
     let status = build_status(state);
     let _ = app.emit("wallpaper-status", &status);

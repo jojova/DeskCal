@@ -40,10 +40,10 @@ mod imp {
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
-        FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
+        FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
         GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
         SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-        SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
         WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
@@ -404,6 +404,23 @@ mod imp {
         let (lock_right_css, lock_top_css) = lock_inset;
 
         unsafe {
+            if !visible {
+                if GetForegroundWindow() == hwnd {
+                    let _ = SetForegroundWindow(main_window.as_hwnd());
+                }
+                SetWindowPos(
+                    hwnd,
+                    HWND::default(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                )
+                .map_err(|e| format!("Failed to hide unlock pill: {e}"))?;
+                return Ok(());
+            }
+
             attach_owner_to_desktop(hwnd, worker_w);
             let dpi = GetDpiForWindow(main_window.as_hwnd());
             let scale = if dpi > 0 { dpi as f64 / 96.0 } else { 1.0 };
@@ -423,11 +440,7 @@ mod imp {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
             }
 
-            let mut flags = if visible {
-                SWP_NOACTIVATE | SWP_SHOWWINDOW
-            } else {
-                SWP_NOACTIVATE | SWP_HIDEWINDOW
-            };
+            let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
             let mut pill_rc = RECT::default();
             if GetWindowRect(hwnd, &mut pill_rc).is_ok()
                 && (pill_rc.right - pill_rc.left) == pill_w
