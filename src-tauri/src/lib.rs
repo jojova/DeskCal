@@ -81,36 +81,6 @@ fn build_status(state: &AppState) -> WallpaperStatus {
     }
 }
 
-fn ensure_unlock_pill<R: Runtime>(app: &AppHandle<R>) -> Option<SafeHwnd> {
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(win) = app.get_webview_window("unlock-pill") {
-            return win.hwnd().ok().map(|h| hwnd_from_raw(h.0 as isize));
-        }
-        let win = tauri::WebviewWindowBuilder::new(
-            app,
-            "unlock-pill",
-            tauri::WebviewUrl::App("/?unlock=1".into()),
-        )
-        .title("DeskCal Unlock")
-        .inner_size(86.0, 32.0)
-        .decorations(false)
-        .transparent(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .shadow(false)
-        .visible(false)
-        .build()
-        .ok()?;
-        win.hwnd().ok().map(|h| hwnd_from_raw(h.0 as isize))
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = app;
-        None
-    }
-}
-
 fn apply_state_and_emit<R: Runtime>(
     app: &AppHandle<R>,
     state: &mut AppState,
@@ -129,9 +99,6 @@ fn apply_state_and_emit<R: Runtime>(
         (mw - state.margin_left - state.margin_right).max(360),
         (mh - state.margin_top - state.margin_bottom).max(260),
     );
-    if !state.edit_mode && state.pill_hwnd.is_none() {
-        state.pill_hwnd = ensure_unlock_pill(app);
-    }
     if let Some(pill) = state.pill_hwnd {
         let _ = position_unlock_pill(pill, state.worker_w, !state.edit_mode, rect);
     }
@@ -486,6 +453,14 @@ pub fn run() {
                 eprintln!("Warning: could not register Ctrl+Alt+C global shortcut: {err}");
             }
 
+            #[cfg(target_os = "windows")]
+            let pill_raw_hwnd = app
+                .get_webview_window("unlock-pill")
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| hwnd_from_raw(h.0 as isize));
+            #[cfg(not(target_os = "windows"))]
+            let pill_raw_hwnd: Option<SafeHwnd> = None;
+
             if let Some(_window) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 let raw_hwnd = _window
@@ -501,6 +476,7 @@ pub fn run() {
                 if let Some(state) = app.try_state::<Mutex<AppState>>() {
                     if let Ok(mut guard) = state.lock() {
                         guard.window_hwnd = Some(hwnd_from_raw(raw_hwnd));
+                        guard.pill_hwnd = pill_raw_hwnd;
                         guard.active_monitor = primary_idx;
                     }
                 }
