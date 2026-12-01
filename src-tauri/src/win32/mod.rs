@@ -38,11 +38,12 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
-        GetWindowLongPtrW, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM,
-        MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-        SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        WINDOWPOS, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+        GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE,
+        HWND_BOTTOM, MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WM_SYSCOMMAND,
+        WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
     };
     use windows::core::w;
 
@@ -246,15 +247,16 @@ mod imp {
             ATTACHED_TO_DESKTOP.store(worker_w.is_some(), Ordering::Relaxed);
             attach_owner_to_desktop(hwnd, worker_w);
 
-            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let mut style_changed = false;
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let clean_style = style & !((WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize);
             if clean_style != style {
-                style = clean_style;
-                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                SetWindowLongPtrW(hwnd, GWL_STYLE, clean_style);
+                style_changed = true;
             }
 
-            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            ex_style &= !(WS_EX_APPWINDOW.0 as isize);
+            let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut ex_style = old_ex_style & !(WS_EX_APPWINDOW.0 as isize);
 
             if edit_mode {
                 // Interactive mode: clear WS_EX_LAYERED & WS_EX_TRANSPARENT so WebView2 receives all clicks/scroll
@@ -262,37 +264,37 @@ mod imp {
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
-
-                SetWindowPos(
-                    hwnd,
-                    HWND_BOTTOM,
-                    x,
-                    y,
-                    width,
-                    height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-                )
-                .map_err(|e| format!("Failed to position interactive window: {e}"))?;
             } else {
                 // Locked pass-through mode: WS_EX_LAYERED + WS_EX_TRANSPARENT passes all clicks through
                 ex_style |= (WS_EX_LAYERED.0
                     | WS_EX_TRANSPARENT.0
                     | WS_EX_NOACTIVATE.0
                     | WS_EX_TOOLWINDOW.0) as isize;
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
-
-                SetWindowPos(
-                    hwnd,
-                    HWND_BOTTOM,
-                    x,
-                    y,
-                    width,
-                    height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-                )
-                .map_err(|e| format!("Failed to position locked window: {e}"))?;
             }
+
+            if ex_style != old_ex_style {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+                style_changed = true;
+            }
+
+            let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+            if style_changed {
+                flags |= SWP_FRAMECHANGED;
+            }
+            let mut current_rc = RECT::default();
+            if GetWindowRect(hwnd, &mut current_rc).is_ok() {
+                if current_rc.left == x && current_rc.top == y {
+                    flags |= SWP_NOMOVE;
+                }
+                if (current_rc.right - current_rc.left) == width
+                    && (current_rc.bottom - current_rc.top) == height
+                {
+                    flags |= SWP_NOSIZE;
+                }
+            }
+
+            SetWindowPos(hwnd, HWND_BOTTOM, x, y, width, height, flags)
+                .map_err(|e| format!("Failed to position window: {e}"))?;
         }
 
         Ok(())
@@ -317,19 +319,26 @@ mod imp {
 
         unsafe {
             attach_owner_to_desktop(hwnd, worker_w);
-            let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut ex_style = old_ex_style;
             ex_style &= !(WS_EX_APPWINDOW.0 as isize);
             ex_style &= !(WS_EX_LAYERED.0 as isize);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
             ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
             ex_style |= WS_EX_TOOLWINDOW.0 as isize;
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+            let style_changed = ex_style != old_ex_style;
+            if style_changed {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+            }
 
-            let flags = if visible {
-                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED
+            let mut flags = if visible {
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
             } else {
-                SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_FRAMECHANGED
+                SWP_NOACTIVATE | SWP_HIDEWINDOW
             };
+            if style_changed {
+                flags |= SWP_FRAMECHANGED;
+            }
 
             SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
