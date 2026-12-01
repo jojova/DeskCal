@@ -131,9 +131,13 @@ function MainCalendar() {
     return () => clearInterval(timer);
   }, []);
 
-  // Persist UI settings & sync native window margins
+  // Persist UI settings
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }, [settings]);
+
+  // Sync native window margins only when margin values change
+  useEffect(() => {
     invoke("set_window_margins", {
       left: settings.leftMargin,
       right: settings.rightMargin,
@@ -145,7 +149,6 @@ function MainCalendar() {
     settings.rightMargin,
     settings.topMargin,
     settings.bottomMargin,
-    settings,
   ]);
 
   // Connect to Tauri Win32 & SQLite/Google backend

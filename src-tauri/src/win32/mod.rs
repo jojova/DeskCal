@@ -39,10 +39,9 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
         GetWindowLongPtrW, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM,
-        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, SW_HIDE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-        ShowWindow, WM_SYSCOMMAND, WNDPROC, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT,
+        MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SW_HIDE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_SYSCOMMAND, WNDPROC,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
@@ -243,9 +242,16 @@ mod imp {
                 ex_style |= WS_EX_TOOLWINDOW.0 as isize;
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
-                SetWindowPos(hwnd, HWND_NOTOPMOST, x, y, width, height, SWP_SHOWWINDOW)
-                    .map_err(|e| format!("Failed to position interactive window: {e}"))?;
-                let _ = SetForegroundWindow(hwnd);
+                SetWindowPos(
+                    hwnd,
+                    HWND_BOTTOM,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .map_err(|e| format!("Failed to position interactive window: {e}"))?;
             } else {
                 // Locked pass-through mode: WS_EX_LAYERED + WS_EX_TRANSPARENT passes all clicks through
                 ex_style |= (WS_EX_LAYERED.0
@@ -295,12 +301,12 @@ mod imp {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
             let flags = if visible {
-                SWP_SHOWWINDOW
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
             } else {
                 SWP_NOACTIVATE | SWP_HIDEWINDOW
             };
 
-            SetWindowPos(hwnd, HWND_NOTOPMOST, pill_x, pill_y, pill_w, pill_h, flags)
+            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
         }
 
