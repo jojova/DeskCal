@@ -286,8 +286,8 @@ function MainCalendar() {
         }}
       >
         {/* Top Header */}
-        <header className="flex min-h-8 items-center justify-between pb-4">
-          <div className="flex items-baseline gap-3">
+        <header className="flex h-12 shrink-0 items-center justify-between pb-4">
+          <div className="flex items-baseline gap-3 whitespace-nowrap">
             <h1 className="text-2xl font-semibold tracking-tight">{rangeTitle}</h1>
             {!status.editMode && (
               <span

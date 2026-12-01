@@ -163,7 +163,7 @@ export const TodayAgenda: React.FC<TodayAgendaProps> = ({
 
       {/* Tomorrow Preview */}
       <div className="pt-3 border-t border-current/10 flex flex-col max-h-[38%] min-h-[110px]">
-        <div className="flex items-center justify-between pb-2">
+        <div className="flex h-7 shrink-0 items-center justify-between pb-2">
           <span
             className={`text-[11px] font-semibold uppercase tracking-wider ${
               isLight ? "text-white/60" : "text-slate-700"

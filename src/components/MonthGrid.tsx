@@ -98,7 +98,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
               }`}
             >
               {/* Date Number Row */}
-              <div className="flex items-center justify-between mb-1.5 shrink-0">
+              <div className="flex h-[18px] items-center justify-between mb-1.5 shrink-0">
                 <span
                   className={`inline-flex items-center gap-1 text-xs leading-none ${dateTextClass}`}
                 >
