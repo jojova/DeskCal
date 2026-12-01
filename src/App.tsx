@@ -153,6 +153,10 @@ function MainCalendar() {
 
   // Connect to Tauri Win32 & SQLite/Google backend
   useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+      return;
+    }
+
     invoke<WallpaperStatus>("get_wallpaper_status")
       .then(setStatus)
       .catch(() => {});
@@ -176,8 +180,8 @@ function MainCalendar() {
     });
 
     return () => {
-      unlistenStatus.then((fn) => fn());
-      unlistenEvents.then((fn) => fn());
+      unlistenStatus.then((fn) => fn()).catch(() => {});
+      unlistenEvents.then((fn) => fn()).catch(() => {});
     };
   }, [refreshData]);
 
