@@ -402,9 +402,10 @@ mod imp {
             } else {
                 86
             };
-            let dpi_pad = (20 * actual_pill_w) / 86;
-            let pill_x = x + width - actual_pill_w - dpi_pad;
-            let pill_y = y + dpi_pad;
+            let dpi_pad_x = (21 * actual_pill_w) / 86;
+            let dpi_pad_y = (25 * actual_pill_w) / 86;
+            let pill_x = x + width - actual_pill_w - dpi_pad_x;
+            let pill_y = y + dpi_pad_y;
             let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut ex_style = old_ex_style;
             ex_style &= !(WS_EX_APPWINDOW.0 as isize);
