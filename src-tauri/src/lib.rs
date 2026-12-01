@@ -561,33 +561,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building DeskCal")
         .run(|app_handle, event| {
-            match event {
-                tauri::RunEvent::WindowEvent {
-                    label,
-                    event: tauri::WindowEvent::Resized(_),
-                    ..
-                } if label == "main" => {
-                    if let Some(window) = app_handle.get_webview_window("main") {
-                        if window.is_minimized().unwrap_or(false) {
-                            let _ = window.unminimize();
-                            if let Some(state) = app_handle.try_state::<Mutex<AppState>>() {
-                                if let Ok(mut guard) = state.lock() {
-                                    let _ = apply_state_and_emit(app_handle, &mut guard);
-                                }
-                            }
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app_handle.try_state::<Mutex<AppState>>() {
+                    if let Ok(guard) = state.lock() {
+                        if let Some(hwnd) = guard.window_hwnd {
+                            detach_on_exit(hwnd);
                         }
                     }
                 }
-                tauri::RunEvent::Exit => {
-                    if let Some(state) = app_handle.try_state::<Mutex<AppState>>() {
-                        if let Ok(guard) = state.lock() {
-                            if let Some(hwnd) = guard.window_hwnd {
-                                detach_on_exit(hwnd);
-                            }
-                        }
-                    }
-                }
-                _ => {}
             }
         });
 }
