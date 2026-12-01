@@ -181,20 +181,6 @@ impl Database {
         Ok(())
     }
 
-    pub fn set_calendar_sync_token(
-        &self,
-        calendar_id: &str,
-        sync_token: Option<&str>,
-    ) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
-        conn.execute(
-            "UPDATE calendars SET sync_token = ?1 WHERE id = ?2",
-            params![sync_token, calendar_id],
-        )
-        .map_err(|e| format!("Failed to update sync token: {e}"))?;
-        Ok(())
-    }
-
     pub fn list_events(&self) -> Result<Vec<CachedEvent>, String> {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         let mut stmt = conn

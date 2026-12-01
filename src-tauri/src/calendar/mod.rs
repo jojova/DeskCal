@@ -51,7 +51,6 @@ struct GoogleCalendarEntry {
 struct GoogleEventsResponse {
     items: Option<Vec<GoogleEvent>>,
     next_page_token: Option<String>,
-    next_sync_token: Option<String>,
 }
 
 #[derive(Deserialize)]
