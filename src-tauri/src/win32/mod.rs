@@ -36,10 +36,11 @@ mod imp {
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWL_EXSTYLE, HWND_BOTTOM,
-        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-        SW_HIDE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWLP_HWNDPARENT,
+        GWL_EXSTYLE, HWND_BOTTOM, HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_HIDEWINDOW,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SetForegroundWindow, SetWindowLongPtrW,
+        SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
@@ -167,6 +168,16 @@ mod imp {
         }
     }
 
+    unsafe fn attach_owner_to_progman(hwnd: HWND) {
+        if let Ok(progman) = unsafe { FindWindowW(w!("Progman"), None) } {
+            if !progman.0.is_null() {
+                unsafe {
+                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
+                }
+            }
+        }
+    }
+
     pub fn apply_window_mode(
         window: SafeHwnd,
         _worker_w: Option<SafeHwnd>,
@@ -177,6 +188,7 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
+            attach_owner_to_progman(hwnd);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
             if edit_mode {
@@ -229,6 +241,7 @@ mod imp {
         let pill_y = y + 20;
 
         unsafe {
+            attach_owner_to_progman(hwnd);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             ex_style &= !(WS_EX_LAYERED.0 as isize);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
