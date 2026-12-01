@@ -48,11 +48,11 @@ export default function App() {
 
   if (isUnlockPill) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-transparent">
+      <div className="h-screen w-screen flex items-start justify-end bg-transparent">
         <button
           type="button"
           onClick={() => invoke("set_edit_mode", { editMode: true }).catch(() => {})}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-400 hover:text-slate-950 hover:border-sky-300 cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-slate-900/85 px-2.5 py-1 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-400 hover:text-slate-950 hover:border-sky-300 cursor-pointer"
           title="Unlock DeskCal for interaction"
         >
           <Unlock className="h-3 w-3" />

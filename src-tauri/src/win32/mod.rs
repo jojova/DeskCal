@@ -32,7 +32,7 @@ mod imp {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-    use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
@@ -40,12 +40,12 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
         FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
-        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, LWA_ALPHA, MONITORINFOF_PRIMARY, PostMessageW,
-        SC_MINIMIZE, SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetLayeredWindowAttributes,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP,
-        WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW,
-        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
+        SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
+        WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
@@ -352,9 +352,6 @@ mod imp {
             if ex_style != old_ex_style {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
             }
-            if !edit_mode {
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-            }
 
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
             let mut current_rc = RECT::default();
@@ -405,8 +402,9 @@ mod imp {
             } else {
                 86
             };
-            let pill_x = x + width - actual_pill_w - 20;
-            let pill_y = y + 20;
+            let dpi_pad = (20 * actual_pill_w) / 86;
+            let pill_x = x + width - actual_pill_w - dpi_pad;
+            let pill_y = y + dpi_pad;
             let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut ex_style = old_ex_style;
             ex_style &= !(WS_EX_APPWINDOW.0 as isize);
