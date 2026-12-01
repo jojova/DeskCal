@@ -31,23 +31,25 @@ mod imp {
     use super::MonitorInfo;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
-        GetWindowLongPtrW, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM,
-        MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-        SW_HIDE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_SYSCOMMAND, WNDPROC,
-        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GetWindowLongPtrW, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_BOTTOM,
+        MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+        SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        WINDOWPOS, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
     };
     use windows::core::w;
 
     static ORIG_MAIN_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+    static ATTACHED_TO_DESKTOP: AtomicBool = AtomicBool::new(false);
 
-    unsafe extern "system" fn no_minimize_wndproc(
+    unsafe extern "system" fn desktop_wndproc(
         hwnd: HWND,
         msg: u32,
         wparam: WPARAM,
@@ -55,6 +57,13 @@ mod imp {
     ) -> LRESULT {
         if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) == SC_MINIMIZE as usize {
             return LRESULT(0);
+        }
+        if msg == WM_WINDOWPOSCHANGING && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed) && lparam.0 != 0
+        {
+            let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+            if (pos.flags.0 & SWP_NOZORDER.0) == 0 {
+                pos.hwndInsertAfter = HWND_BOTTOM;
+            }
         }
         let orig = ORIG_MAIN_WNDPROC.load(Ordering::Relaxed);
         if orig != 0 {
@@ -65,13 +74,13 @@ mod imp {
         }
     }
 
-    fn ensure_no_minimize_subclass(hwnd: HWND) {
+    fn ensure_desktop_subclass(hwnd: HWND) {
         if ORIG_MAIN_WNDPROC.load(Ordering::Relaxed) == 0 {
             unsafe {
                 let prev = SetWindowLongPtrW(
                     hwnd,
                     GWLP_WNDPROC,
-                    no_minimize_wndproc as *const () as isize,
+                    desktop_wndproc as *const () as isize,
                 );
                 if prev != 0 {
                     ORIG_MAIN_WNDPROC.store(prev, Ordering::Relaxed);
@@ -205,17 +214,20 @@ mod imp {
     }
 
     unsafe fn attach_owner_to_desktop(hwnd: HWND, desktop_owner: Option<SafeHwnd>) {
-        if let Some(owner) = desktop_owner {
-            unsafe {
-                SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner.0);
+        let target = if let Some(owner) = desktop_owner {
+            owner.0
+        } else if let Ok(progman) = unsafe { FindWindowW(w!("Progman"), None) } {
+            if progman.0.is_null() {
+                return;
             }
+            progman.0 as isize
+        } else {
             return;
-        }
-        if let Ok(progman) = unsafe { FindWindowW(w!("Progman"), None) } {
-            if !progman.0.is_null() {
-                unsafe {
-                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
-                }
+        };
+
+        unsafe {
+            if GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != target {
+                SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, target);
             }
         }
     }
@@ -230,9 +242,19 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
-            ensure_no_minimize_subclass(hwnd);
+            ensure_desktop_subclass(hwnd);
+            ATTACHED_TO_DESKTOP.store(worker_w.is_some(), Ordering::Relaxed);
             attach_owner_to_desktop(hwnd, worker_w);
+
+            let mut style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let clean_style = style & !((WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize);
+            if clean_style != style {
+                style = clean_style;
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+            }
+
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            ex_style &= !(WS_EX_APPWINDOW.0 as isize);
 
             if edit_mode {
                 // Interactive mode: clear WS_EX_LAYERED & WS_EX_TRANSPARENT so WebView2 receives all clicks/scroll
@@ -249,7 +271,7 @@ mod imp {
                     y,
                     width,
                     height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
                 )
                 .map_err(|e| format!("Failed to position interactive window: {e}"))?;
             } else {
@@ -267,7 +289,7 @@ mod imp {
                     y,
                     width,
                     height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
                 )
                 .map_err(|e| format!("Failed to position locked window: {e}"))?;
             }
@@ -276,7 +298,9 @@ mod imp {
         Ok(())
     }
 
-    pub fn detach_on_exit(_window: SafeHwnd) {}
+    pub fn detach_on_exit(_window: SafeHwnd) {
+        ATTACHED_TO_DESKTOP.store(false, Ordering::Relaxed);
+    }
 
     pub fn position_unlock_pill(
         pill: SafeHwnd,
@@ -294,6 +318,7 @@ mod imp {
         unsafe {
             attach_owner_to_desktop(hwnd, worker_w);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            ex_style &= !(WS_EX_APPWINDOW.0 as isize);
             ex_style &= !(WS_EX_LAYERED.0 as isize);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
             ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
@@ -301,9 +326,9 @@ mod imp {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
 
             let flags = if visible {
-                SWP_NOACTIVATE | SWP_SHOWWINDOW
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED
             } else {
-                SWP_NOACTIVATE | SWP_HIDEWINDOW
+                SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_FRAMECHANGED
             };
 
             SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)

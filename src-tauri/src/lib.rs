@@ -101,13 +101,6 @@ fn apply_state_and_emit<R: Runtime>(
     );
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
-    if let Some(pill_win) = app.get_webview_window("unlock-pill") {
-        if state.edit_mode {
-            let _ = pill_win.hide();
-        } else {
-            let _ = pill_win.show();
-        }
-    }
     if let Some(pill) = state.pill_hwnd {
         let _ = position_unlock_pill(pill, state.worker_w, !state.edit_mode, rect);
     }
@@ -115,6 +108,28 @@ fn apply_state_and_emit<R: Runtime>(
     let status = build_status(state);
     let _ = app.emit("wallpaper-status", &status);
     Ok(status)
+}
+
+fn reattach_desktop<R: Runtime>(app: &AppHandle<R>) -> Result<WallpaperStatus, String> {
+    let state = app
+        .try_state::<Mutex<AppState>>()
+        .ok_or_else(|| "App state is not initialized.".to_string())?;
+    let mut guard = state
+        .lock()
+        .map_err(|_| "Failed to lock app state".to_string())?;
+    match find_worker_w() {
+        Ok(worker) => {
+            guard.worker_w = Some(worker);
+            guard.fallback_mode = false;
+            guard.status_message = None;
+        }
+        Err(err) => {
+            guard.worker_w = None;
+            guard.fallback_mode = true;
+            guard.status_message = Some(err);
+        }
+    }
+    apply_state_and_emit(app, &mut guard)
 }
 
 #[tauri::command]
@@ -192,26 +207,8 @@ fn set_window_margins(
 }
 
 #[tauri::command]
-fn reattach_wallpaper(
-    app: AppHandle,
-    state: tauri::State<'_, Mutex<AppState>>,
-) -> Result<WallpaperStatus, String> {
-    let mut guard = state
-        .lock()
-        .map_err(|_| "Failed to lock app state".to_string())?;
-    match find_worker_w() {
-        Ok(worker) => {
-            guard.worker_w = Some(worker);
-            guard.fallback_mode = false;
-            guard.status_message = None;
-        }
-        Err(err) => {
-            guard.worker_w = None;
-            guard.fallback_mode = true;
-            guard.status_message = Some(err);
-        }
-    }
-    apply_state_and_emit(&app, &mut guard)
+fn reattach_wallpaper(app: AppHandle) -> Result<WallpaperStatus, String> {
+    reattach_desktop(&app)
 }
 
 // --- Phase 2: Auth, SQLite Cache & Google Calendar Sync Commands ---
@@ -382,23 +379,7 @@ fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 });
             }
             "reattach" => {
-                if let Some(state) = app.try_state::<Mutex<AppState>>() {
-                    if let Ok(mut guard) = state.lock() {
-                        match find_worker_w() {
-                            Ok(worker) => {
-                                guard.worker_w = Some(worker);
-                                guard.fallback_mode = false;
-                                guard.status_message = None;
-                            }
-                            Err(err) => {
-                                guard.worker_w = None;
-                                guard.fallback_mode = true;
-                                guard.status_message = Some(err);
-                            }
-                        }
-                        let _ = apply_state_and_emit(app, &mut guard);
-                    }
-                }
+                let _ = reattach_desktop(app);
             }
             "quit" => {
                 if let Some(state) = app.try_state::<Mutex<AppState>>() {
@@ -481,9 +462,9 @@ pub fn run() {
             #[cfg(not(target_os = "windows"))]
             let pill_raw_hwnd: Option<SafeHwnd> = None;
 
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(_window) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
-                let raw_hwnd = window
+                let raw_hwnd = _window
                     .hwnd()
                     .map(|h| h.0 as isize)
                     .map_err(|e| format!("Failed to obtain HWND: {e}"))?;
@@ -498,46 +479,10 @@ pub fn run() {
                         guard.window_hwnd = Some(hwnd_from_raw(raw_hwnd));
                         guard.pill_hwnd = pill_raw_hwnd;
                         guard.active_monitor = primary_idx;
-                        match find_worker_w() {
-                            Ok(worker) => {
-                                guard.worker_w = Some(worker);
-                                guard.fallback_mode = false;
-                                guard.status_message = None;
-                            }
-                            Err(err) => {
-                                guard.worker_w = None;
-                                guard.fallback_mode = true;
-                                guard.status_message = Some(err);
-                            }
-                        }
-                        let _ = window.show();
-                        let _ = apply_state_and_emit(app.handle(), &mut guard);
                     }
                 }
+                let _ = reattach_desktop(app.handle());
             }
-
-            // Re-run desktop attachment once WebView2 & window creation finish settling
-            let settle_app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(450)).await;
-                if let Some(state) = settle_app.try_state::<Mutex<AppState>>() {
-                    if let Ok(mut guard) = state.lock() {
-                        match find_worker_w() {
-                            Ok(worker) => {
-                                guard.worker_w = Some(worker);
-                                guard.fallback_mode = false;
-                                guard.status_message = None;
-                            }
-                            Err(err) => {
-                                guard.worker_w = None;
-                                guard.fallback_mode = true;
-                                guard.status_message = Some(err);
-                            }
-                        }
-                        let _ = apply_state_and_emit(&settle_app, &mut guard);
-                    }
-                }
-            });
 
             // Periodic 5-minute background sync when signed in
             let bg_app = app.handle().clone();
@@ -558,6 +503,17 @@ pub fn run() {
             });
 
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Finished
+            {
+                let app = webview.app_handle().clone();
+                let main_app = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    let _ = reattach_desktop(&main_app);
+                });
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_wallpaper_status,
@@ -583,8 +539,11 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building DeskCal")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app_handle, event| match event {
+            tauri::RunEvent::Ready => {
+                let _ = reattach_desktop(app_handle);
+            }
+            tauri::RunEvent::Exit => {
                 if let Some(state) = app_handle.try_state::<Mutex<AppState>>() {
                     if let Ok(guard) = state.lock() {
                         if let Some(hwnd) = guard.window_hwnd {
@@ -593,5 +552,6 @@ pub fn run() {
                     }
                 }
             }
+            _ => {}
         });
 }
