@@ -508,11 +508,10 @@ pub fn run() {
                 let _ = reattach_desktop(app.handle());
             }
 
-            // Periodic 5-minute background sync when signed in
+            // Immediate startup sync + periodic 5-minute background sync when signed in
             let bg_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let mut interval = tokio::time::interval(Duration::from_secs(300));
-                interval.tick().await; // skip immediate first tick; let initial UI load first
                 loop {
                     interval.tick().await;
                     let auth = bg_app.state::<AuthManager>();
