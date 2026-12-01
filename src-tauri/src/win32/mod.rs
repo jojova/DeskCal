@@ -388,9 +388,11 @@ mod imp {
         worker_w: Option<SafeHwnd>,
         visible: bool,
         window_rect: (i32, i32, i32, i32),
+        lock_inset: (f64, f64),
     ) -> Result<(), String> {
         let hwnd = pill.as_hwnd();
         let (x, y, width, _height) = window_rect;
+        let (lock_right_css, lock_top_css) = lock_inset;
 
         unsafe {
             attach_owner_to_desktop(hwnd, worker_w);
@@ -402,8 +404,9 @@ mod imp {
             } else {
                 86
             };
-            let dpi_pad_x = (21 * actual_pill_w) / 86;
-            let dpi_pad_y = (25 * actual_pill_w) / 86;
+            let scale = actual_pill_w as f64 / 86.0;
+            let dpi_pad_x = (lock_right_css * scale).round() as i32;
+            let dpi_pad_y = (lock_top_css * scale).round() as i32;
             let pill_x = x + width - actual_pill_w - dpi_pad_x;
             let pill_y = y + dpi_pad_y;
             let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -466,6 +469,7 @@ mod imp {
         _worker_w: Option<SafeHwnd>,
         _visible: bool,
         _window_rect: (i32, i32, i32, i32),
+        _lock_inset: (f64, f64),
     ) -> Result<(), String> {
         Ok(())
     }

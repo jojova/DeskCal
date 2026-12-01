@@ -32,6 +32,8 @@ struct AppState {
     margin_right: i32,
     margin_top: i32,
     margin_bottom: i32,
+    lock_right_css: f64,
+    lock_top_css: f64,
     status_message: Option<String>,
 }
 
@@ -49,6 +51,8 @@ impl Default for AppState {
             margin_right: 28,
             margin_top: 24,
             margin_bottom: 24,
+            lock_right_css: 21.0,
+            lock_top_css: 25.0,
             status_message: None,
         }
     }
@@ -100,7 +104,13 @@ fn apply_state_and_emit<R: Runtime>(
         (mh - state.margin_top - state.margin_bottom).max(260),
     );
     if let Some(pill) = state.pill_hwnd {
-        let _ = position_unlock_pill(pill, state.worker_w, !state.edit_mode, rect);
+        let _ = position_unlock_pill(
+            pill,
+            state.worker_w,
+            !state.edit_mode,
+            rect,
+            (state.lock_right_css, state.lock_top_css),
+        );
     }
     apply_window_mode(hwnd, state.worker_w, state.edit_mode, rect)?;
 
@@ -149,10 +159,18 @@ fn set_edit_mode(
     app: AppHandle,
     state: tauri::State<'_, Mutex<AppState>>,
     edit_mode: bool,
+    lock_top: Option<f64>,
+    lock_right: Option<f64>,
 ) -> Result<WallpaperStatus, String> {
     let mut guard = state
         .lock()
         .map_err(|_| "Failed to lock app state".to_string())?;
+    if let Some(top) = lock_top {
+        guard.lock_top_css = top;
+    }
+    if let Some(right) = lock_right {
+        guard.lock_right_css = right;
+    }
     guard.edit_mode = edit_mode;
     apply_state_and_emit(&app, &mut guard)
 }

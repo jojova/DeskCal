@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, Settings, Unlock } from "lucide-react";
@@ -88,6 +88,7 @@ function MainCalendar() {
   });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const lockBtnRef = useRef<HTMLButtonElement>(null);
   const [modalDate, setModalDate] = useState<string | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [toast, setToast] = useState<{
@@ -195,7 +196,12 @@ function MainCalendar() {
         } else if (settingsOpen) {
           setSettingsOpen(false);
         } else {
-          invoke("set_edit_mode", { editMode: false }).catch(() => {});
+          const r = lockBtnRef.current?.getBoundingClientRect();
+          invoke("set_edit_mode", {
+            editMode: false,
+            lockTop: r?.top,
+            lockRight: r ? window.innerWidth - r.right : undefined,
+          }).catch(() => {});
         }
       }
     };
@@ -379,8 +385,16 @@ function MainCalendar() {
               </button>
 
               <button
+                ref={lockBtnRef}
                 type="button"
-                onClick={() => invoke("set_edit_mode", { editMode: false }).catch(() => {})}
+                onClick={() => {
+                  const r = lockBtnRef.current?.getBoundingClientRect();
+                  invoke("set_edit_mode", {
+                    editMode: false,
+                    lockTop: r?.top,
+                    lockRight: r ? window.innerWidth - r.right : undefined,
+                  }).catch(() => {});
+                }}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   isLight
                     ? "bg-white/10 hover:bg-white/20"
