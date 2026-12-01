@@ -32,7 +32,7 @@ mod imp {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{BOOL, COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
@@ -40,12 +40,12 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
         FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
-        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
-        SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-        SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
-        WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, LWA_ALPHA, MONITORINFOF_PRIMARY, PostMessageW,
+        SC_MINIMIZE, SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetLayeredWindowAttributes,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP,
+        WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
@@ -352,6 +352,9 @@ mod imp {
             if ex_style != old_ex_style {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
             }
+            if !edit_mode {
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+            }
 
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
             let mut current_rc = RECT::default();
@@ -392,7 +395,6 @@ mod imp {
         let hwnd = pill.as_hwnd();
         let (x, y, width, _height) = window_rect;
         let pill_w = 86;
-        let pill_h = 32;
         let pill_x = x + width - pill_w - 20;
         let pill_y = y + 20;
 
@@ -410,12 +412,12 @@ mod imp {
             }
 
             let flags = if visible {
-                SWP_NOACTIVATE | SWP_SHOWWINDOW
+                SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW
             } else {
-                SWP_NOACTIVATE | SWP_HIDEWINDOW
+                SWP_NOACTIVATE | SWP_NOSIZE | SWP_HIDEWINDOW
             };
 
-            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
+            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, 0, 0, flags)
                 .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
         }
 
