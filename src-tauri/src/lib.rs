@@ -516,6 +516,29 @@ pub fn run() {
                 }
             }
 
+            // Re-run desktop attachment once WebView2 & window creation finish settling
+            let settle_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(450)).await;
+                if let Some(state) = settle_app.try_state::<Mutex<AppState>>() {
+                    if let Ok(mut guard) = state.lock() {
+                        match find_worker_w() {
+                            Ok(worker) => {
+                                guard.worker_w = Some(worker);
+                                guard.fallback_mode = false;
+                                guard.status_message = None;
+                            }
+                            Err(err) => {
+                                guard.worker_w = None;
+                                guard.fallback_mode = true;
+                                guard.status_message = Some(err);
+                            }
+                        }
+                        let _ = apply_state_and_emit(&settle_app, &mut guard);
+                    }
+                }
+            });
+
             // Periodic 5-minute background sync when signed in
             let bg_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
