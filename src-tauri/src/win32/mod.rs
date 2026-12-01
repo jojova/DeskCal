@@ -37,6 +37,7 @@ mod imp {
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
         FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
@@ -336,11 +337,11 @@ mod imp {
             let mut ex_style = old_ex_style & !(WS_EX_APPWINDOW.0 as isize);
 
             if edit_mode {
-                // Interactive mode: clear WS_EX_LAYERED & WS_EX_TRANSPARENT so WebView2 receives all clicks/scroll
-                ex_style &= !(WS_EX_LAYERED.0 as isize);
+                // Interactive mode: keep WS_EX_LAYERED constant to avoid DWM surface flicker;
+                // clear WS_EX_TRANSPARENT & WS_EX_NOACTIVATE so WebView2 receives all clicks/scroll
+                ex_style |= (WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0) as isize;
                 ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
                 ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
-                ex_style |= WS_EX_TOOLWINDOW.0 as isize;
             } else {
                 // Locked pass-through mode: WS_EX_LAYERED + WS_EX_TRANSPARENT passes all clicks through
                 ex_style |= (WS_EX_LAYERED.0
@@ -385,6 +386,7 @@ mod imp {
 
     pub fn position_unlock_pill(
         pill: SafeHwnd,
+        main_window: SafeHwnd,
         worker_w: Option<SafeHwnd>,
         visible: bool,
         window_rect: (i32, i32, i32, i32),
@@ -396,37 +398,38 @@ mod imp {
 
         unsafe {
             attach_owner_to_desktop(hwnd, worker_w);
-            let mut pill_rc = RECT::default();
-            let actual_pill_w = if GetWindowRect(hwnd, &mut pill_rc).is_ok()
-                && (pill_rc.right - pill_rc.left) > 0
-            {
-                pill_rc.right - pill_rc.left
-            } else {
-                86
-            };
-            let scale = actual_pill_w as f64 / 86.0;
+            let dpi = GetDpiForWindow(main_window.as_hwnd());
+            let scale = if dpi > 0 { dpi as f64 / 96.0 } else { 1.0 };
+            let pill_w = (86.0 * scale).round() as i32;
+            let pill_h = (32.0 * scale).round() as i32;
             let dpi_pad_x = (lock_right_css * scale).round() as i32;
             let dpi_pad_y = (lock_top_css * scale).round() as i32;
-            let pill_x = x + width - actual_pill_w - dpi_pad_x;
+            let pill_x = x + width - pill_w - dpi_pad_x;
             let pill_y = y + dpi_pad_y;
             let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut ex_style = old_ex_style;
             ex_style &= !(WS_EX_APPWINDOW.0 as isize);
             ex_style &= !(WS_EX_LAYERED.0 as isize);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
-            ex_style &= !(WS_EX_NOACTIVATE.0 as isize);
-            ex_style |= WS_EX_TOOLWINDOW.0 as isize;
+            ex_style |= (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
             if ex_style != old_ex_style {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
             }
 
-            let flags = if visible {
-                SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW
+            let mut flags = if visible {
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
             } else {
-                SWP_NOACTIVATE | SWP_NOSIZE | SWP_HIDEWINDOW
+                SWP_NOACTIVATE | SWP_HIDEWINDOW
             };
+            let mut pill_rc = RECT::default();
+            if GetWindowRect(hwnd, &mut pill_rc).is_ok()
+                && (pill_rc.right - pill_rc.left) == pill_w
+                && (pill_rc.bottom - pill_rc.top) == pill_h
+            {
+                flags |= SWP_NOSIZE;
+            }
 
-            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, 0, 0, flags)
+            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
         }
 
@@ -466,6 +469,7 @@ mod imp {
 
     pub fn position_unlock_pill(
         _pill: SafeHwnd,
+        _main_window: SafeHwnd,
         _worker_w: Option<SafeHwnd>,
         _visible: bool,
         _window_rect: (i32, i32, i32, i32),

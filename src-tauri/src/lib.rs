@@ -106,6 +106,7 @@ fn apply_state_and_emit<R: Runtime>(
     if let Some(pill) = state.pill_hwnd {
         let _ = position_unlock_pill(
             pill,
+            hwnd,
             state.worker_w,
             !state.edit_mode,
             rect,
