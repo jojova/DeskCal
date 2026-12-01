@@ -36,20 +36,57 @@ mod imp {
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
+    use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
-        GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM,
-        MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE, SIZE_MINIMIZED, SWP_HIDEWINDOW,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
-        SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WM_APP,
-        WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
+        FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
+        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
+        SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
+        WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
     const WM_APP_RESTORE_DESKTOP: u32 = WM_APP + 1;
     static ORIG_MAIN_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+    static MAIN_HWND_RAW: AtomicIsize = AtomicIsize::new(0);
+    static FOREGROUND_HOOK: AtomicIsize = AtomicIsize::new(0);
     static ATTACHED_TO_DESKTOP: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn foreground_win_event_proc(
+        _hook: HWINEVENTHOOK,
+        event: u32,
+        hwnd: HWND,
+        _id_object: i32,
+        _id_child: i32,
+        _id_event_thread: u32,
+        _dwms_event_time: u32,
+    ) {
+        if event != EVENT_SYSTEM_FOREGROUND
+            || hwnd.0.is_null()
+            || !ATTACHED_TO_DESKTOP.load(Ordering::Relaxed)
+        {
+            return;
+        }
+
+        let mut class_buf = [0u16; 64];
+        let len = unsafe { GetClassNameW(hwnd, &mut class_buf) };
+        if len <= 0 {
+            return;
+        }
+        let class_name = String::from_utf16_lossy(&class_buf[..len as usize]);
+        if class_name == "Progman" || class_name == "WorkerW" {
+            let main_raw = MAIN_HWND_RAW.load(Ordering::Relaxed);
+            if main_raw != 0 {
+                let main_hwnd = HWND(main_raw as *mut std::ffi::c_void);
+                let _ = unsafe {
+                    PostMessageW(main_hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0))
+                };
+            }
+        }
+    }
 
     unsafe extern "system" fn desktop_wndproc(
         hwnd: HWND,
@@ -66,8 +103,17 @@ mod imp {
         {
             let _ = unsafe { PostMessageW(hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0)) };
         }
+        if msg == WM_SHOWWINDOW
+            && wparam.0 == 0
+            && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed)
+        {
+            let _ = unsafe { PostMessageW(hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0)) };
+        }
         if msg == WM_APP_RESTORE_DESKTOP && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed) {
             unsafe {
+                if let Ok(worker) = find_worker_w() {
+                    attach_owner_to_desktop(hwnd, Some(worker));
+                }
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 let _ = SetWindowPos(
                     hwnd,
@@ -98,6 +144,7 @@ mod imp {
     }
 
     fn ensure_desktop_subclass(hwnd: HWND) {
+        MAIN_HWND_RAW.store(hwnd.0 as isize, Ordering::Relaxed);
         if ORIG_MAIN_WNDPROC.load(Ordering::Relaxed) == 0 {
             unsafe {
                 let prev = SetWindowLongPtrW(
@@ -107,6 +154,22 @@ mod imp {
                 );
                 if prev != 0 {
                     ORIG_MAIN_WNDPROC.store(prev, Ordering::Relaxed);
+                }
+            }
+        }
+        if FOREGROUND_HOOK.load(Ordering::Relaxed) == 0 {
+            unsafe {
+                let hook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    None,
+                    Some(foreground_win_event_proc),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+                if !hook.is_invalid() {
+                    FOREGROUND_HOOK.store(hook.0 as isize, Ordering::Relaxed);
                 }
             }
         }
@@ -312,6 +375,12 @@ mod imp {
 
     pub fn detach_on_exit(_window: SafeHwnd) {
         ATTACHED_TO_DESKTOP.store(false, Ordering::Relaxed);
+        let hook_raw = FOREGROUND_HOOK.swap(0, Ordering::Relaxed);
+        if hook_raw != 0 {
+            unsafe {
+                let _ = UnhookWinEvent(HWINEVENTHOOK(hook_raw as *mut std::ffi::c_void));
+            }
+        }
     }
 
     pub fn position_unlock_pill(
