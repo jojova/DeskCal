@@ -31,18 +31,55 @@ mod imp {
     use super::MonitorInfo;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GWLP_HWNDPARENT,
-        GWL_EXSTYLE, HWND_BOTTOM, HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SWP_HIDEWINDOW,
-        SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SetForegroundWindow, SetWindowLongPtrW,
-        SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
+        GetWindowLongPtrW, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM,
+        HWND_NOTOPMOST, MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SW_HIDE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+        ShowWindow, WM_SYSCOMMAND, WNDPROC, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         WS_EX_TRANSPARENT,
     };
     use windows::core::w;
+
+    static ORIG_MAIN_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+
+    unsafe extern "system" fn no_minimize_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) == SC_MINIMIZE as usize {
+            return LRESULT(0);
+        }
+        let orig = ORIG_MAIN_WNDPROC.load(Ordering::Relaxed);
+        if orig != 0 {
+            let proc_fn: WNDPROC = unsafe { std::mem::transmute(orig) };
+            unsafe { CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam) }
+        } else {
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+    }
+
+    fn ensure_no_minimize_subclass(hwnd: HWND) {
+        if ORIG_MAIN_WNDPROC.load(Ordering::Relaxed) == 0 {
+            unsafe {
+                let prev = SetWindowLongPtrW(
+                    hwnd,
+                    GWLP_WNDPROC,
+                    no_minimize_wndproc as *const () as isize,
+                );
+                if prev != 0 {
+                    ORIG_MAIN_WNDPROC.store(prev, Ordering::Relaxed);
+                }
+            }
+        }
+    }
 
     #[repr(transparent)]
     #[derive(Clone, Copy)]
@@ -194,6 +231,7 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
+            ensure_no_minimize_subclass(hwnd);
             attach_owner_to_desktop(hwnd, worker_w);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
