@@ -17,7 +17,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_opener::OpenerExt;
 use win32::{
     MonitorInfo, SafeHwnd, WallpaperStatus, apply_window_mode, detach_on_exit, find_worker_w,
-    hwnd_from_raw, list_monitors, position_unlock_pill,
+    get_launch_at_startup as win32_get_launch_at_startup, hwnd_from_raw, list_monitors,
+    position_unlock_pill, set_launch_at_startup as win32_set_launch_at_startup,
 };
 
 struct AppState {
@@ -167,6 +168,16 @@ fn get_wallpaper_status(state: tauri::State<'_, Mutex<AppState>>) -> Result<Wall
 #[tauri::command]
 fn get_monitors() -> Vec<MonitorInfo> {
     list_monitors()
+}
+
+#[tauri::command]
+fn get_launch_at_startup() -> Result<bool, String> {
+    win32_get_launch_at_startup()
+}
+
+#[tauri::command]
+fn set_launch_at_startup(enabled: bool) -> Result<(), String> {
+    win32_set_launch_at_startup(enabled)
 }
 
 #[tauri::command]
@@ -549,6 +560,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_wallpaper_status,
             get_monitors,
+            get_launch_at_startup,
+            set_launch_at_startup,
             set_edit_mode,
             toggle_edit_mode,
             set_target_monitor,

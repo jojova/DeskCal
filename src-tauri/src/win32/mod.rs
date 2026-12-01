@@ -32,9 +32,14 @@ mod imp {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{BOOL, ERROR_FILE_NOT_FOUND, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
+    };
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
+        RegSetValueExW,
     };
     use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -455,6 +460,87 @@ mod imp {
 
         Ok(())
     }
+
+    const RUN_SUBKEY: windows::core::PCWSTR =
+        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    const STARTUP_VALUE_NAME: windows::core::PCWSTR = w!("DeskCal");
+
+    pub fn get_launch_at_startup() -> Result<bool, String> {
+        unsafe {
+            let mut hkey = HKEY::default();
+            let err = RegOpenKeyExW(HKEY_CURRENT_USER, RUN_SUBKEY, 0, KEY_READ, &mut hkey);
+            if err == ERROR_FILE_NOT_FOUND {
+                return Ok(false);
+            }
+            if err.is_err() {
+                return Err(format!("Failed to open startup registry key: {:?}", err));
+            }
+            let mut byte_len: u32 = 0;
+            let qerr = RegQueryValueExW(
+                hkey,
+                STARTUP_VALUE_NAME,
+                None,
+                None,
+                None,
+                Some(&mut byte_len),
+            );
+            let _ = RegCloseKey(hkey);
+            if qerr == ERROR_FILE_NOT_FOUND {
+                return Ok(false);
+            }
+            if qerr.is_err() {
+                return Err(format!("Failed to query startup registry value: {:?}", qerr));
+            }
+            Ok(byte_len > 2)
+        }
+    }
+
+    pub fn set_launch_at_startup(enabled: bool) -> Result<(), String> {
+        unsafe {
+            let mut hkey = HKEY::default();
+            let err = RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                RUN_SUBKEY,
+                0,
+                None,
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                None,
+                &mut hkey,
+                None,
+            );
+            if err.is_err() {
+                return Err(format!("Failed to open startup registry key: {:?}", err));
+            }
+
+            let result = if enabled {
+                let exe = std::env::current_exe()
+                    .map_err(|e| format!("Failed to resolve current executable: {e}"))?;
+                let quoted = format!("\"{}\"", exe.display());
+                let wide: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
+                let bytes = std::slice::from_raw_parts(
+                    wide.as_ptr() as *const u8,
+                    wide.len() * std::mem::size_of::<u16>(),
+                );
+                let serr = RegSetValueExW(hkey, STARTUP_VALUE_NAME, 0, REG_SZ, Some(bytes));
+                if serr.is_err() {
+                    Err(format!("Failed to write startup registry value: {:?}", serr))
+                } else {
+                    Ok(())
+                }
+            } else {
+                let derr = RegDeleteValueW(hkey, STARTUP_VALUE_NAME);
+                if derr.is_err() && derr != ERROR_FILE_NOT_FOUND {
+                    Err(format!("Failed to remove startup registry value: {:?}", derr))
+                } else {
+                    Ok(())
+                }
+            };
+
+            let _ = RegCloseKey(hkey);
+            result
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -497,9 +583,17 @@ mod imp {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    pub fn get_launch_at_startup() -> Result<bool, String> {
+        Ok(false)
+    }
+
+    pub fn set_launch_at_startup(_enabled: bool) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub use imp::{
-    apply_window_mode, detach_on_exit, find_worker_w, hwnd_from_raw, list_monitors,
-    position_unlock_pill, SafeHwnd,
+    apply_window_mode, detach_on_exit, find_worker_w, get_launch_at_startup, hwnd_from_raw,
+    list_monitors, position_unlock_pill, set_launch_at_startup, SafeHwnd,
 };

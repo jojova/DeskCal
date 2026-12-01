@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Calendar, LogIn, LogOut, RefreshCw, Upload, X } from "lucide-react";
 import {
   AuthStatus,
@@ -54,6 +55,33 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [showCustomOAuth, setShowCustomOAuth] = useState(!authStatus.hasClientId);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [launchAtStartup, setLaunchAtStartup] = useState(false);
+  const [startupBusy, setStartupBusy] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+      return;
+    }
+    invoke<boolean>("get_launch_at_startup")
+      .then(setLaunchAtStartup)
+      .catch(() => {});
+  }, []);
+
+  const handleToggleStartup = async (enabled: boolean) => {
+    setStartupBusy(true);
+    try {
+      await invoke("set_launch_at_startup", { enabled });
+      setLaunchAtStartup(enabled);
+      onNotify(
+        enabled ? "DeskCal will launch at Windows startup." : "Removed DeskCal from Windows startup.",
+        "success"
+      );
+    } catch (err) {
+      onNotify(`Failed to update startup setting: ${String(err)}`, "error");
+    } finally {
+      setStartupBusy(false);
+    }
+  };
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -308,6 +336,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
               Re-attach to Desktop
             </button>
+            <label className="flex items-center justify-between pt-1 cursor-pointer">
+              <span className="text-white/75">Launch at Windows Startup</span>
+              <input
+                type="checkbox"
+                checked={launchAtStartup}
+                disabled={startupBusy}
+                onChange={(e) => handleToggleStartup(e.target.checked)}
+                className="h-4 w-4 accent-sky-400"
+              />
+            </label>
           </div>
 
           {/* Safe Margins (to clear desktop icons) */}
