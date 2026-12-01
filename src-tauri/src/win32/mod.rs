@@ -39,13 +39,15 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, FindWindowExW, FindWindowW,
         GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM,
-        MONITORINFOF_PRIMARY, SC_MINIMIZE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        WINDOWPOS, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED,
+        MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE, SIZE_MINIMIZED, SWP_HIDEWINDOW,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
+        SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WM_APP,
+        WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::w;
 
+    const WM_APP_RESTORE_DESKTOP: u32 = WM_APP + 1;
     static ORIG_MAIN_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static ATTACHED_TO_DESKTOP: AtomicBool = AtomicBool::new(false);
 
@@ -56,6 +58,27 @@ mod imp {
         lparam: LPARAM,
     ) -> LRESULT {
         if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) == SC_MINIMIZE as usize {
+            return LRESULT(0);
+        }
+        if msg == WM_SIZE
+            && wparam.0 == SIZE_MINIMIZED as usize
+            && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed)
+        {
+            let _ = unsafe { PostMessageW(hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0)) };
+        }
+        if msg == WM_APP_RESTORE_DESKTOP && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed) {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
             return LRESULT(0);
         }
         if msg == WM_WINDOWPOSCHANGING && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed) && lparam.0 != 0
