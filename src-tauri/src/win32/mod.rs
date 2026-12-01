@@ -394,12 +394,19 @@ mod imp {
     ) -> Result<(), String> {
         let hwnd = pill.as_hwnd();
         let (x, y, width, _height) = window_rect;
-        let pill_w = 86;
-        let pill_x = x + width - pill_w - 20;
-        let pill_y = y + 20;
 
         unsafe {
             attach_owner_to_desktop(hwnd, worker_w);
+            let mut pill_rc = RECT::default();
+            let actual_pill_w = if GetWindowRect(hwnd, &mut pill_rc).is_ok()
+                && (pill_rc.right - pill_rc.left) > 0
+            {
+                pill_rc.right - pill_rc.left
+            } else {
+                86
+            };
+            let pill_x = x + width - actual_pill_w - 20;
+            let pill_y = y + 20;
             let old_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut ex_style = old_ex_style;
             ex_style &= !(WS_EX_APPWINDOW.0 as isize);
