@@ -52,8 +52,8 @@ export default function App() {
         <button
           type="button"
           onClick={() => invoke("set_edit_mode", { editMode: true }).catch(() => {})}
-          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-slate-900/85 px-2.5 py-1 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-400 hover:text-slate-950 hover:border-sky-300 cursor-pointer"
-          title="Unlock DeskCal for interaction"
+          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20 cursor-pointer"
+          title="Unlock DeskCal for interaction (Ctrl+Alt+C)"
         >
           <Unlock className="h-3 w-3" />
           Unlock
@@ -280,7 +280,7 @@ function MainCalendar() {
         }}
       >
         {/* Top Header */}
-        <header className="flex items-center justify-between pb-4">
+        <header className="flex min-h-8 items-center justify-between pb-4">
           <div className="flex items-baseline gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{rangeTitle}</h1>
             {!status.editMode && (
