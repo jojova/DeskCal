@@ -41,7 +41,7 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
         FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
-        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
+        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
         SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
         SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
@@ -354,21 +354,28 @@ mod imp {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
             }
 
+            let already_visible = IsWindowVisible(hwnd).as_bool();
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+            let mut same_pos = false;
+            let mut same_size = false;
             let mut current_rc = RECT::default();
             if GetWindowRect(hwnd, &mut current_rc).is_ok() {
                 if current_rc.left == x && current_rc.top == y {
                     flags |= SWP_NOMOVE;
+                    same_pos = true;
                 }
                 if (current_rc.right - current_rc.left) == width
                     && (current_rc.bottom - current_rc.top) == height
                 {
                     flags |= SWP_NOSIZE;
+                    same_size = true;
                 }
             }
 
-            SetWindowPos(hwnd, HWND_BOTTOM, x, y, width, height, flags)
-                .map_err(|e| format!("Failed to position window: {e}"))?;
+            if !(already_visible && same_pos && same_size) {
+                SetWindowPos(hwnd, HWND_BOTTOM, x, y, width, height, flags)
+                    .map_err(|e| format!("Failed to position window: {e}"))?;
+            }
         }
 
         Ok(())
