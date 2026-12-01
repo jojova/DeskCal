@@ -210,9 +210,20 @@ function MainCalendar() {
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
+    const pushDay = (iso: string, ev: CalendarEvent) => {
+      if (!map[iso]) map[iso] = [];
+      map[iso].push(ev);
+    };
     for (const ev of events) {
-      if (!map[ev.date]) map[ev.date] = [];
-      map[ev.date].push(ev);
+      pushDay(ev.date, ev);
+      if (ev.endDate && ev.endDate > ev.date) {
+        const cur = new Date(`${ev.date}T00:00:00`);
+        const end = new Date(`${ev.endDate}T00:00:00`);
+        for (let i = 0; i < 60 && cur < end; i++) {
+          cur.setDate(cur.getDate() + 1);
+          pushDay(toIsoDate(cur), ev);
+        }
+      }
     }
     return map;
   }, [events]);
