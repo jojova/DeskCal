@@ -168,7 +168,13 @@ mod imp {
         }
     }
 
-    unsafe fn attach_owner_to_progman(hwnd: HWND) {
+    unsafe fn attach_owner_to_desktop(hwnd: HWND, desktop_owner: Option<SafeHwnd>) {
+        if let Some(owner) = desktop_owner {
+            unsafe {
+                SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner.0);
+            }
+            return;
+        }
         if let Ok(progman) = unsafe { FindWindowW(w!("Progman"), None) } {
             if !progman.0.is_null() {
                 unsafe {
@@ -180,7 +186,7 @@ mod imp {
 
     pub fn apply_window_mode(
         window: SafeHwnd,
-        _worker_w: Option<SafeHwnd>,
+        worker_w: Option<SafeHwnd>,
         edit_mode: bool,
         rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
@@ -188,7 +194,7 @@ mod imp {
         let (x, y, width, height) = rect;
 
         unsafe {
-            attach_owner_to_progman(hwnd);
+            attach_owner_to_desktop(hwnd, worker_w);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
             if edit_mode {
@@ -230,6 +236,7 @@ mod imp {
 
     pub fn position_unlock_pill(
         pill: SafeHwnd,
+        worker_w: Option<SafeHwnd>,
         visible: bool,
         window_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
@@ -241,7 +248,7 @@ mod imp {
         let pill_y = y + 20;
 
         unsafe {
-            attach_owner_to_progman(hwnd);
+            attach_owner_to_desktop(hwnd, worker_w);
             let mut ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             ex_style &= !(WS_EX_LAYERED.0 as isize);
             ex_style &= !(WS_EX_TRANSPARENT.0 as isize);
@@ -295,6 +302,7 @@ mod imp {
 
     pub fn position_unlock_pill(
         _pill: SafeHwnd,
+        _worker_w: Option<SafeHwnd>,
         _visible: bool,
         _window_rect: (i32, i32, i32, i32),
     ) -> Result<(), String> {
