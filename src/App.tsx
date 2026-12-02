@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, Settings, Unlock } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, RotateCcw, Settings, Unlock } from "lucide-react";
 import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
@@ -273,12 +273,6 @@ function MainCalendar() {
 
   const isAtCurrentRange =
     settings.viewMode === "day" ? dayOffset === 0 : weekOffset === 0;
-  const currentRangeLabel =
-    settings.viewMode === "day"
-      ? "Today"
-      : settings.viewMode === "week"
-      ? "This week"
-      : "This month";
   const stepUnitLabel =
     settings.viewMode === "day"
       ? "day"
@@ -354,16 +348,17 @@ function MainCalendar() {
               <button
                 type="button"
                 onClick={resetToday}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                   isAtCurrentRange
                     ? isLight
                       ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
                       : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
                     : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
                 }`}
-                title={`Jump to ${currentRangeLabel.toLowerCase()}${settings.viewMode !== "4weeks" ? " & current time" : ""}`}
+                title="Reset to current date & time"
               >
-                {currentRangeLabel}
+                <RotateCcw className="h-3 w-3" />
+                Reset
               </button>
               <div className="inline-flex items-center">
                 <button
