@@ -76,6 +76,7 @@ function MainCalendar() {
   const [now, setNow] = useState(() => new Date());
   const [weekOffset, setWeekOffset] = useState(0);
   const [dayOffset, setDayOffset] = useState(0);
+  const [scrollNonce, setScrollNonce] = useState(0);
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [calendars, setCalendars] = useState<CalendarInfo[]>([]);
@@ -267,7 +268,23 @@ function MainCalendar() {
   const resetToday = () => {
     setDayOffset(0);
     setWeekOffset(0);
+    setScrollNonce((n) => n + 1);
   };
+
+  const isAtCurrentRange =
+    settings.viewMode === "day" ? dayOffset === 0 : weekOffset === 0;
+  const currentRangeLabel =
+    settings.viewMode === "day"
+      ? "Today"
+      : settings.viewMode === "week"
+      ? "This week"
+      : "This month";
+  const stepUnitLabel =
+    settings.viewMode === "day"
+      ? "day"
+      : settings.viewMode === "week"
+      ? "week"
+      : "month";
 
   const handleSaveEvent = async (input: EventInput, existing?: CalendarEvent | null) => {
     if (existing) {
@@ -336,33 +353,40 @@ function MainCalendar() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => stepRange(-1)}
-                className={`rounded-lg p-1.5 transition-colors ${
-                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                }`}
-                title="Previous"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
                 onClick={resetToday}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  isAtCurrentRange
+                    ? isLight
+                      ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
+                      : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
+                    : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
                 }`}
+                title={`Jump to ${currentRangeLabel.toLowerCase()}${settings.viewMode !== "4weeks" ? " & current time" : ""}`}
               >
-                Today
+                {currentRangeLabel}
               </button>
-              <button
-                type="button"
-                onClick={() => stepRange(1)}
-                className={`rounded-lg p-1.5 transition-colors ${
-                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                }`}
-                title="Next"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+              <div className="inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => stepRange(-1)}
+                  className={`rounded-lg p-1.5 transition-colors ${
+                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                  }`}
+                  title={`Previous ${stepUnitLabel}`}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepRange(1)}
+                  className={`rounded-lg p-1.5 transition-colors ${
+                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                  }`}
+                  title={`Next ${stepUnitLabel}`}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
 
               <div
                 className={`ml-1 inline-flex rounded-lg border p-0.5 text-xs ${
@@ -496,6 +520,7 @@ function MainCalendar() {
               cells={cells}
               eventsByDate={eventsByDate}
               now={now}
+              scrollNonce={scrollNonce}
               editMode={status.editMode}
               textTheme={settings.textTheme}
               onSelectDay={(isoDate) => {

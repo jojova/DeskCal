@@ -6,6 +6,7 @@ interface TimeGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
   now: Date;
+  scrollNonce?: number;
   editMode: boolean;
   textTheme: "light" | "dark";
   onSelectDay: (isoDate: string) => void;
@@ -100,6 +101,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   cells,
   eventsByDate,
   now,
+  scrollNonce = 0,
   editMode,
   textTheme,
   onSelectDay,
@@ -119,7 +121,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = Math.max(0, nowTop - el.clientHeight * 0.3);
-  }, [cells.length, cells[0]?.isoDate]);
+  }, [cells.length, cells[0]?.isoDate, scrollNonce]);
 
   const hasAllDay = useMemo(
     () => cells.some((c) => (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay)),
