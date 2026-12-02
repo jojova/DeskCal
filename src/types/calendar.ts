@@ -46,6 +46,8 @@ export interface SyncSummary {
   lastSyncAt: string;
 }
 
+export type CalendarView = "day" | "week" | "4weeks";
+
 export interface DeskCalSettings {
   leftMargin: number;
   rightMargin: number;
@@ -55,6 +57,7 @@ export interface DeskCalSettings {
   firstDayOfWeek: 0 | 1; // 0 = Sunday, 1 = Monday
   respectTaskbar: boolean;
   textTheme: "light" | "dark";
+  viewMode: CalendarView;
 }
 
 export interface WallpaperStatus {

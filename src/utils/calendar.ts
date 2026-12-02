@@ -83,6 +83,26 @@ export function buildRollingWeeksGrid(
   return cells;
 }
 
+export function buildSingleDayCell(dayOffset: number, now: Date = new Date()): DayCell {
+  const today = startOfDay(now);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const target = new Date(today.getFullYear(), today.getMonth(), today.getDate() + dayOffset);
+  const normalized = startOfDay(target);
+  return {
+    date: normalized,
+    isoDate: toIsoDate(normalized),
+    dayNumber: target.getDate(),
+    isCurrentMonth:
+      target.getMonth() === today.getMonth() && target.getFullYear() === today.getFullYear(),
+    isNextMonth: false,
+    isToday: normalized.getTime() === today.getTime(),
+    isTomorrow: normalized.getTime() === tomorrow.getTime(),
+    isPast: normalized.getTime() < today.getTime(),
+    isUpcoming: normalized.getTime() > today.getTime(),
+    monthLabel: target.toLocaleDateString("en-US", { month: "short" }),
+  };
+}
+
 export function formatGridHeader(cells: DayCell[]): string {
   if (cells.length === 0) return "";
   const first = cells[0].date;

@@ -6,16 +6,23 @@ import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
+import { TimeGrid } from "./components/TimeGrid";
 import {
   AuthStatus,
   CalendarEvent,
   CalendarInfo,
+  CalendarView,
   DeskCalSettings,
   EventInput,
   MonitorInfo,
   WallpaperStatus,
 } from "./types/calendar";
-import { buildRollingWeeksGrid, formatGridHeader, toIsoDate } from "./utils/calendar";
+import {
+  buildRollingWeeksGrid,
+  buildSingleDayCell,
+  formatGridHeader,
+  toIsoDate,
+} from "./utils/calendar";
 
 const SETTINGS_KEY = "deskcal.settings.v2";
 
@@ -28,6 +35,7 @@ const DEFAULT_SETTINGS: DeskCalSettings = {
   firstDayOfWeek: 1,
   respectTaskbar: true,
   textTheme: "light",
+  viewMode: "week",
 };
 
 function loadSettings(): DeskCalSettings {
@@ -67,6 +75,7 @@ export default function App() {
 function MainCalendar() {
   const [now, setNow] = useState(() => new Date());
   const [weekOffset, setWeekOffset] = useState(0);
+  const [dayOffset, setDayOffset] = useState(0);
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [calendars, setCalendars] = useState<CalendarInfo[]>([]);
@@ -208,10 +217,13 @@ function MainCalendar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [status.editMode, modalDate, editingEvent, settingsOpen]);
 
-  const cells = useMemo(
-    () => buildRollingWeeksGrid(weekOffset, 4, settings.firstDayOfWeek, now),
-    [weekOffset, settings.firstDayOfWeek, now]
-  );
+  const cells = useMemo(() => {
+    if (settings.viewMode === "day") {
+      return [buildSingleDayCell(dayOffset, now)];
+    }
+    const weeks = settings.viewMode === "week" ? 1 : 4;
+    return buildRollingWeeksGrid(weekOffset, weeks, settings.firstDayOfWeek, now);
+  }, [settings.viewMode, dayOffset, weekOffset, settings.firstDayOfWeek, now]);
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
@@ -234,7 +246,28 @@ function MainCalendar() {
   }, [events]);
 
   const isLight = settings.textTheme === "light";
-  const rangeTitle = formatGridHeader(cells);
+  const rangeTitle =
+    settings.viewMode === "day" && cells[0]
+      ? cells[0].date.toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })
+      : formatGridHeader(cells);
+
+  const stepRange = (delta: number) => {
+    if (settings.viewMode === "day") {
+      setDayOffset((d) => d + delta);
+    } else {
+      setWeekOffset((w) => w + delta);
+    }
+  };
+
+  const resetToday = () => {
+    setDayOffset(0);
+    setWeekOffset(0);
+  };
 
   const handleSaveEvent = async (input: EventInput, existing?: CalendarEvent | null) => {
     if (existing) {
@@ -303,17 +336,17 @@ function MainCalendar() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setWeekOffset((w) => w - 1)}
+                onClick={() => stepRange(-1)}
                 className={`rounded-lg p-1.5 transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
-                title="Previous week"
+                title="Previous"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setWeekOffset(0)}
+                onClick={resetToday}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
@@ -322,14 +355,45 @@ function MainCalendar() {
               </button>
               <button
                 type="button"
-                onClick={() => setWeekOffset((w) => w + 1)}
+                onClick={() => stepRange(1)}
                 className={`rounded-lg p-1.5 transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
-                title="Next week"
+                title="Next"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
+
+              <div
+                className={`ml-1 inline-flex rounded-lg border p-0.5 text-xs ${
+                  isLight
+                    ? "border-white/15 bg-white/5"
+                    : "border-slate-900/15 bg-slate-900/5"
+                }`}
+              >
+                {(
+                  [
+                    ["day", "Day"],
+                    ["week", "Week"],
+                    ["4weeks", "4W"],
+                  ] as [CalendarView, string][]
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      settings.viewMode === mode
+                        ? "bg-sky-400 text-slate-950 font-semibold"
+                        : isLight
+                        ? "text-white/70 hover:text-white"
+                        : "text-slate-900/70 hover:text-slate-950"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
               <div className="mx-1 h-4 w-px bg-current opacity-15" />
 
@@ -408,24 +472,42 @@ function MainCalendar() {
           )}
         </header>
 
-        {/* Full-Width Rolling 4-Week Calendar Grid */}
+        {/* Google Calendar-style Day / Week / 4-Week View */}
         <div className="flex flex-1 min-h-0">
-          <MonthGrid
-            cells={cells}
-            eventsByDate={eventsByDate}
-            firstDayOfWeek={settings.firstDayOfWeek}
-            editMode={status.editMode}
-            textTheme={settings.textTheme}
-            onSelectDay={(isoDate) => {
-              setEditingEvent(null);
-              setModalDate(isoDate);
-            }}
-            onSelectEvent={(ev) => {
-              setEditingEvent(ev);
-              setModalDate(ev.date);
-            }}
-            onScrollWeeks={(delta) => setWeekOffset((w) => w + delta)}
-          />
+          {settings.viewMode === "4weeks" ? (
+            <MonthGrid
+              cells={cells}
+              eventsByDate={eventsByDate}
+              firstDayOfWeek={settings.firstDayOfWeek}
+              editMode={status.editMode}
+              textTheme={settings.textTheme}
+              onSelectDay={(isoDate) => {
+                setEditingEvent(null);
+                setModalDate(isoDate);
+              }}
+              onSelectEvent={(ev) => {
+                setEditingEvent(ev);
+                setModalDate(ev.date);
+              }}
+              onScrollWeeks={(delta) => setWeekOffset((w) => w + delta)}
+            />
+          ) : (
+            <TimeGrid
+              cells={cells}
+              eventsByDate={eventsByDate}
+              now={now}
+              editMode={status.editMode}
+              textTheme={settings.textTheme}
+              onSelectDay={(isoDate) => {
+                setEditingEvent(null);
+                setModalDate(isoDate);
+              }}
+              onSelectEvent={(ev) => {
+                setEditingEvent(ev);
+                setModalDate(ev.date);
+              }}
+            />
+          )}
         </div>
       </div>
 

@@ -14,7 +14,7 @@ interface MonthGridProps {
   onScrollWeeks?: (deltaWeeks: number) => void;
 }
 
-const MAX_VISIBLE_EVENTS = 4;
+const MAX_VISIBLE_EVENTS = 3;
 
 export const MonthGrid: React.FC<MonthGridProps> = ({
   cells,
