@@ -127,15 +127,8 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       className={`flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
     >
       {/* Day Column Header */}
-      <div className={`flex shrink-0 border-b ${borderColor}`}>
-        <div
-          className={`w-[54px] shrink-0 border-r ${borderColor} flex items-end justify-end pr-2 pb-1.5 text-[10px] font-medium ${
-            isLight ? "text-white/40" : "text-slate-900/45"
-          }`}
-        >
-          {Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop()?.replace("_", " ") ??
-            ""}
-        </div>
+      <div className={`flex shrink-0 border-b pr-[4px] ${borderColor}`}>
+        <div className={`w-[54px] shrink-0 border-r ${borderColor}`} />
         <div
           className="grid flex-1 min-w-0"
           style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
@@ -193,7 +186,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
       {/* All-Day / Multi-Day Strip */}
       {hasAllDay && (
-        <div className={`flex shrink-0 border-b ${borderColor}`}>
+        <div className={`flex shrink-0 border-b pr-[4px] ${borderColor}`}>
           <div
             className={`w-[54px] shrink-0 border-r ${borderColor} flex items-center justify-end pr-2 text-[10px] font-medium ${
               isLight ? "text-white/45" : "text-slate-900/50"
@@ -242,7 +235,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       )}
 
       {/* Scrollable 24-Hour Time Grid */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-scroll">
         <div className="flex relative" style={{ height: `${24 * hourHeight}px` }}>
           {/* Left Time Gutter */}
           <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
