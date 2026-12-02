@@ -215,7 +215,7 @@ function MainCalendar() {
     };
   }, [refreshData]);
 
-  // Press Esc in Edit Mode to return to Wallpaper Mode
+  // Press Esc in Edit Mode to return to Wallpaper Mode, and support Ctrl +/-/0 zoom
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && status.editMode) {
@@ -232,11 +232,54 @@ function MainCalendar() {
             lockRight: r ? window.innerWidth - r.right : undefined,
           }).catch(() => {});
         }
+        return;
+      }
+
+      if (status.editMode && settings.viewMode !== "month" && (e.ctrlKey || e.metaKey)) {
+        if (e.key === "=" || e.key === "+") {
+          e.preventDefault();
+          setSettings((prev) => ({
+            ...prev,
+            hourHeight: Math.max(24, Math.min(84, (prev.hourHeight ?? 48) + 8)),
+          }));
+        } else if (e.key === "-" || e.key === "_") {
+          e.preventDefault();
+          setSettings((prev) => ({
+            ...prev,
+            hourHeight: Math.max(24, Math.min(84, (prev.hourHeight ?? 48) - 8)),
+          }));
+        } else if (e.key === "0") {
+          e.preventDefault();
+          setSettings((prev) => ({
+            ...prev,
+            hourHeight: DEFAULT_SETTINGS.hourHeight,
+          }));
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [status.editMode, modalDate, editingEvent, settingsOpen]);
+  }, [status.editMode, settings.viewMode, modalDate, editingEvent, settingsOpen]);
+
+  // Support Ctrl + Scroll and Touchpad Pinch-to-Zoom (which dispatches ctrlKey wheel events)
+  useEffect(() => {
+    if (!status.editMode || settings.viewMode === "month") return;
+    let accum = 0;
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      accum += e.deltaY;
+      if (Math.abs(accum) < 20) return;
+      const delta = accum < 0 ? 4 : -4;
+      accum = 0;
+      setSettings((prev) => ({
+        ...prev,
+        hourHeight: Math.max(24, Math.min(84, (prev.hourHeight ?? 48) + delta)),
+      }));
+    };
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, [status.editMode, settings.viewMode]);
 
   const cells = useMemo(() => {
     if (settings.viewMode === "day") {
@@ -726,7 +769,6 @@ function MainCalendar() {
                 setEditingEvent(ev);
                 setModalDate(ev.date);
               }}
-              onZoomChange={adjustZoom}
             />
           )}
         </div>

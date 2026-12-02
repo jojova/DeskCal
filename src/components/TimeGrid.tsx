@@ -12,7 +12,6 @@ interface TimeGridProps {
   textTheme: "light" | "dark";
   onSelectDay: (isoDate: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
-  onZoomChange?: (delta: number) => void;
 }
 
 const DEFAULT_HOUR_HEIGHT = 48;
@@ -109,7 +108,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   textTheme,
   onSelectDay,
   onSelectEvent,
-  onZoomChange,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const isLight = textTheme === "light";
@@ -126,12 +124,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     if (!el) return;
     el.scrollTop = Math.max(0, nowTop - el.clientHeight * 0.3);
   }, [cells.length, cells[0]?.isoDate, scrollNonce, hourHeight]);
-
-  const handleWheel = (e: React.WheelEvent) => {
-    if (!editMode || !e.ctrlKey || !onZoomChange || e.deltaY === 0) return;
-    e.preventDefault();
-    onZoomChange(e.deltaY < 0 ? 8 : -8);
-  };
 
   const hasAllDay = useMemo(
     () => cells.some((c) => (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay)),
@@ -260,7 +252,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       )}
 
       {/* Scrollable 24-Hour Time Grid */}
-      <div ref={scrollRef} onWheel={handleWheel} className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
         <div className="flex relative" style={{ height: `${24 * hourHeight}px` }}>
           {/* Left Time Gutter */}
           <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
