@@ -235,6 +235,77 @@ function MainCalendar() {
         return;
       }
 
+      if (status.editMode && !modalDate && !editingEvent && !settingsOpen) {
+        const target = e.target as HTMLElement | null;
+        const isTyping =
+          target?.tagName === "INPUT" ||
+          target?.tagName === "TEXTAREA" ||
+          target?.tagName === "SELECT" ||
+          target?.isContentEditable;
+        if (isTyping) return;
+
+        if ((e.ctrlKey || e.metaKey) && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+          e.preventDefault();
+          const order: CalendarView[] = ["day", "week", "month"];
+          setSettings((prev) => {
+            const idx = order.indexOf(prev.viewMode);
+            const nextIdx =
+              e.key === "ArrowDown"
+                ? (idx + 1) % order.length
+                : (idx - 1 + order.length) % order.length;
+            return { ...prev, viewMode: order[nextIdx] };
+          });
+          return;
+        }
+
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            if (settings.viewMode === "day") setDayOffset((d) => d - 1);
+            else if (settings.viewMode === "month") setMonthOffset((m) => m - 1);
+            else setWeekOffset((w) => w - 1);
+            return;
+          }
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            if (settings.viewMode === "day") setDayOffset((d) => d + 1);
+            else if (settings.viewMode === "month") setMonthOffset((m) => m + 1);
+            else setWeekOffset((w) => w + 1);
+            return;
+          }
+          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && settings.viewMode !== "month") {
+            const scroller = document.querySelector<HTMLElement>("[data-timegrid-scroll='true']");
+            if (scroller) {
+              e.preventDefault();
+              const step = settings.hourHeight ?? 48;
+              scroller.scrollBy({ top: e.key === "ArrowDown" ? step : -step, behavior: "smooth" });
+            }
+            return;
+          }
+          const lower = e.key.toLowerCase();
+          if (lower === "d") {
+            setSettings((prev) => ({ ...prev, viewMode: "day" }));
+            return;
+          }
+          if (lower === "w") {
+            setSettings((prev) => ({ ...prev, viewMode: "week" }));
+            return;
+          }
+          if (lower === "m") {
+            setSettings((prev) => ({ ...prev, viewMode: "month" }));
+            return;
+          }
+          if (lower === "t") {
+            setDayOffset(0);
+            setWeekOffset(0);
+            setMonthOffset(0);
+            setSettings((prev) => ({ ...prev, hourHeight: DEFAULT_SETTINGS.hourHeight }));
+            setScrollNonce((n) => n + 1);
+            return;
+          }
+        }
+      }
+
       if (status.editMode && settings.viewMode !== "month" && (e.ctrlKey || e.metaKey)) {
         if (e.key === "=" || e.key === "+") {
           e.preventDefault();
@@ -259,7 +330,7 @@ function MainCalendar() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [status.editMode, settings.viewMode, modalDate, editingEvent, settingsOpen]);
+  }, [status.editMode, settings.viewMode, settings.hourHeight, modalDate, editingEvent, settingsOpen]);
 
   // Support Ctrl + Scroll and Touchpad Pinch-to-Zoom (which dispatches ctrlKey wheel events)
   useEffect(() => {

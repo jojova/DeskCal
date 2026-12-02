@@ -255,7 +255,11 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       )}
 
       {/* Scrollable 24-Hour Time Grid */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-scroll">
+      <div
+        ref={scrollRef}
+        data-timegrid-scroll="true"
+        className="flex-1 min-h-0 overflow-y-scroll"
+      >
         <div className="flex relative" style={{ height: `${24 * hourHeight}px` }}>
           {/* Left Time Gutter */}
           <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
