@@ -745,10 +745,10 @@ function MainCalendar() {
             />
           )}
 
-          {/* Floating Bottom-Left Timebar Zoom Pill */}
+          {/* Floating Bottom-Right Timebar Zoom Pill */}
           {status.editMode && settings.viewMode !== "month" && (
             <div
-              className={`absolute bottom-3 left-[66px] z-30 inline-flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md opacity-75 transition-opacity hover:opacity-100 ${
+              className={`absolute bottom-3 right-4 z-30 inline-flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md opacity-75 transition-opacity hover:opacity-100 ${
                 isLight
                   ? "border-white/15 bg-slate-900/80 text-white"
                   : "border-slate-900/15 bg-white/85 text-slate-900"
