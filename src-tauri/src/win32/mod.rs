@@ -45,8 +45,9 @@ mod imp {
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
-        FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
-        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW,
+        FindWindowW, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
+        GW_HWNDPREV, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, HWND_TOP,
+        IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW,
         RegisterWindowMessageW, SC_MINIMIZE,
         SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
         SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
@@ -478,7 +479,12 @@ mod imp {
                 flags |= SWP_NOSIZE;
             }
 
-            SetWindowPos(hwnd, HWND_BOTTOM, pill_x, pill_y, pill_w, pill_h, flags)
+            let insert_after = match GetWindow(main_window.as_hwnd(), GW_HWNDPREV) {
+                Ok(prev) if !prev.0.is_null() => prev,
+                _ => HWND_TOP,
+            };
+
+            SetWindowPos(hwnd, insert_after, pill_x, pill_y, pill_w, pill_h, flags)
                 .map_err(|e| format!("Failed to position unlock pill: {e}"))?;
         }
 
