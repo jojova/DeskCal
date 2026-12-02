@@ -80,7 +80,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
           if (cell.isToday) {
             cellBg = isLight ? "bg-sky-400/[0.10]" : "bg-sky-500/[0.10]";
             dateTextClass = "text-slate-950 font-bold";
-          } else if (cell.isPast) {
+          } else if (!cell.isCurrentMonth || cell.isPast) {
             cellBg = isLight ? "bg-black/[0.08]" : "bg-slate-900/[0.03]";
             dateTextClass = isLight ? "text-white/45" : "text-slate-900/45";
           }

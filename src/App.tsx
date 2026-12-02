@@ -18,9 +18,11 @@ import {
   WallpaperStatus,
 } from "./types/calendar";
 import {
+  buildMonthGrid,
   buildRollingWeeksGrid,
   buildSingleDayCell,
   formatGridHeader,
+  formatMonthHeader,
   toIsoDate,
 } from "./utils/calendar";
 
@@ -42,7 +44,12 @@ function loadSettings(): DeskCalSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    if ((merged.viewMode as string) === "4weeks") {
+      merged.viewMode = "month";
+    }
+    return merged;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -76,6 +83,7 @@ function MainCalendar() {
   const [now, setNow] = useState(() => new Date());
   const [weekOffset, setWeekOffset] = useState(0);
   const [dayOffset, setDayOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
   const [settings, setSettings] = useState<DeskCalSettings>(loadSettings);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -222,9 +230,11 @@ function MainCalendar() {
     if (settings.viewMode === "day") {
       return [buildSingleDayCell(dayOffset, now)];
     }
-    const weeks = settings.viewMode === "week" ? 1 : 4;
-    return buildRollingWeeksGrid(weekOffset, weeks, settings.firstDayOfWeek, now);
-  }, [settings.viewMode, dayOffset, weekOffset, settings.firstDayOfWeek, now]);
+    if (settings.viewMode === "month") {
+      return buildMonthGrid(monthOffset, settings.firstDayOfWeek, now);
+    }
+    return buildRollingWeeksGrid(weekOffset, 1, settings.firstDayOfWeek, now);
+  }, [settings.viewMode, dayOffset, weekOffset, monthOffset, settings.firstDayOfWeek, now]);
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
@@ -255,11 +265,15 @@ function MainCalendar() {
           day: "numeric",
           year: "numeric",
         })
+      : settings.viewMode === "month"
+      ? formatMonthHeader(monthOffset, now)
       : formatGridHeader(cells);
 
   const stepRange = (delta: number) => {
     if (settings.viewMode === "day") {
       setDayOffset((d) => d + delta);
+    } else if (settings.viewMode === "month") {
+      setMonthOffset((m) => m + delta);
     } else {
       setWeekOffset((w) => w + delta);
     }
@@ -268,11 +282,16 @@ function MainCalendar() {
   const resetToday = () => {
     setDayOffset(0);
     setWeekOffset(0);
+    setMonthOffset(0);
     setScrollNonce((n) => n + 1);
   };
 
   const isAtCurrentRange =
-    settings.viewMode === "day" ? dayOffset === 0 : weekOffset === 0;
+    settings.viewMode === "day"
+      ? dayOffset === 0
+      : settings.viewMode === "month"
+      ? monthOffset === 0
+      : weekOffset === 0;
   const stepUnitLabel =
     settings.viewMode === "day"
       ? "day"
@@ -394,7 +413,7 @@ function MainCalendar() {
                   [
                     ["day", "Day"],
                     ["week", "Week"],
-                    ["4weeks", "4W"],
+                    ["month", "Month"],
                   ] as [CalendarView, string][]
                 ).map(([mode, label]) => (
                   <button
@@ -491,9 +510,9 @@ function MainCalendar() {
           )}
         </header>
 
-        {/* Google Calendar-style Day / Week / 4-Week View */}
+        {/* Google Calendar-style Day / Week / Month View */}
         <div className="flex flex-1 min-h-0">
-          {settings.viewMode === "4weeks" ? (
+          {settings.viewMode === "month" ? (
             <MonthGrid
               cells={cells}
               eventsByDate={eventsByDate}
@@ -508,7 +527,7 @@ function MainCalendar() {
                 setEditingEvent(ev);
                 setModalDate(ev.date);
               }}
-              onScrollWeeks={(delta) => setWeekOffset((w) => w + delta)}
+              onScrollWeeks={(delta) => setMonthOffset((m) => m + delta)}
             />
           ) : (
             <TimeGrid

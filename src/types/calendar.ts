@@ -46,7 +46,7 @@ export interface SyncSummary {
   lastSyncAt: string;
 }
 
-export type CalendarView = "day" | "week" | "4weeks";
+export type CalendarView = "day" | "week" | "month";
 
 export interface DeskCalSettings {
   leftMargin: number;

@@ -103,6 +103,67 @@ export function buildSingleDayCell(dayOffset: number, now: Date = new Date()): D
   };
 }
 
+export function buildMonthGrid(
+  monthOffset: number,
+  firstDayOfWeek: 0 | 1,
+  now: Date = new Date()
+): DayCell[] {
+  const today = startOfDay(now);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const targetMonthStart = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
+  const targetMonth = targetMonthStart.getMonth();
+  const targetYear = targetMonthStart.getFullYear();
+
+  const startOffset = (targetMonthStart.getDay() - firstDayOfWeek + 7) % 7;
+  const gridStart = new Date(targetYear, targetMonth, 1 - startOffset);
+
+  const monthEnd = new Date(targetYear, targetMonth + 1, 0);
+  const endOffset = (firstDayOfWeek + 6 - monthEnd.getDay() + 7) % 7;
+  const gridEnd = new Date(targetYear, targetMonth + 1, endOffset);
+
+  const totalDays = Math.round((gridEnd.getTime() - gridStart.getTime()) / 86_400_000) + 1;
+  const cells: DayCell[] = [];
+
+  for (let i = 0; i < totalDays; i++) {
+    const cellDate = new Date(
+      gridStart.getFullYear(),
+      gridStart.getMonth(),
+      gridStart.getDate() + i
+    );
+    const normalized = startOfDay(cellDate);
+    const isToday = normalized.getTime() === today.getTime();
+    const isTomorrow = normalized.getTime() === tomorrow.getTime();
+    const isPast = normalized.getTime() < today.getTime();
+    const isUpcoming = normalized.getTime() > today.getTime();
+    const isCurrentMonth =
+      cellDate.getMonth() === targetMonth && cellDate.getFullYear() === targetYear;
+    const monthLabel =
+      cellDate.getDate() === 1 || i === 0
+        ? cellDate.toLocaleDateString("en-US", { month: "short" })
+        : undefined;
+
+    cells.push({
+      date: normalized,
+      isoDate: toIsoDate(normalized),
+      dayNumber: cellDate.getDate(),
+      isCurrentMonth,
+      isNextMonth: !isCurrentMonth && isUpcoming,
+      isToday,
+      isTomorrow,
+      isPast,
+      isUpcoming,
+      monthLabel,
+    });
+  }
+
+  return cells;
+}
+
+export function formatMonthHeader(monthOffset: number, now: Date = new Date()): string {
+  const target = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  return target.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
 export function formatGridHeader(cells: DayCell[]): string {
   if (cells.length === 0) return "";
   const first = cells[0].date;
