@@ -279,7 +279,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
             {todayVisible && (
               <span
                 className="pointer-events-none absolute right-1.5 -translate-y-1/2 rounded bg-sky-400 px-1 py-[1px] text-[10px] font-bold tabular-nums text-slate-950 shadow"
-                style={{ top: `${nowTop}px` }}
+                style={{ top: `${Math.max(9, Math.min(24 * hourHeight - 9, nowTop))}px` }}
               >
                 {nowLabel}
               </span>
