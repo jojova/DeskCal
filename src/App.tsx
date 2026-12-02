@@ -6,7 +6,6 @@ import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
-import { TodayAgenda } from "./components/TodayAgenda";
 import {
   AuthStatus,
   CalendarEvent,
@@ -409,23 +408,8 @@ function MainCalendar() {
           )}
         </header>
 
-        {/* Option A: Today & Tomorrow Agenda + Rolling 4-Week Grid */}
-        <div className="flex flex-1 min-h-0 gap-4">
-          <TodayAgenda
-            now={now}
-            eventsByDate={eventsByDate}
-            editMode={status.editMode}
-            textTheme={settings.textTheme}
-            onAddEventForDate={(isoDate) => {
-              setEditingEvent(null);
-              setModalDate(isoDate);
-            }}
-            onSelectEvent={(ev) => {
-              setEditingEvent(ev);
-              setModalDate(ev.date);
-            }}
-          />
-
+        {/* Full-Width Rolling 4-Week Calendar Grid */}
+        <div className="flex flex-1 min-h-0">
           <MonthGrid
             cells={cells}
             eventsByDate={eventsByDate}
