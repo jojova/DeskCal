@@ -268,17 +268,20 @@ function MainCalendar() {
     const handleWheel = (e: WheelEvent) => {
       if (!e.ctrlKey || e.deltaY === 0) return;
       e.preventDefault();
+      if ((accum > 0 && e.deltaY < 0) || (accum < 0 && e.deltaY > 0)) {
+        accum = 0;
+      }
       accum += e.deltaY;
-      if (Math.abs(accum) < 20) return;
-      const delta = accum < 0 ? 4 : -4;
+      if (Math.abs(accum) < 6) return;
+      const delta = accum < 0 ? 6 : -6;
       accum = 0;
       setSettings((prev) => ({
         ...prev,
         hourHeight: Math.max(24, Math.min(84, (prev.hourHeight ?? 48) + delta)),
       }));
     };
-    window.addEventListener("wheel", handleWheel, { passive: false });
-    return () => window.removeEventListener("wheel", handleWheel);
+    window.addEventListener("wheel", handleWheel, { passive: false, capture: true });
+    return () => window.removeEventListener("wheel", handleWheel, { capture: true });
   }, [status.editMode, settings.viewMode]);
 
   const cells = useMemo(() => {
