@@ -357,8 +357,103 @@ function MainCalendar() {
     }
   };
 
+  type DragMode = "move" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
+
+  const startWindowDrag = (mode: DragMode, e: React.PointerEvent) => {
+    if (!status.editMode || e.button !== 0) return;
+    if (mode === "move" && (e.target as HTMLElement).closest("button, a, input, select")) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    const dpr = window.devicePixelRatio || 1;
+    const startX = e.screenX;
+    const startY = e.screenY;
+    const startMargins = {
+      left: settings.leftMargin,
+      right: settings.rightMargin,
+      top: settings.topMargin,
+      bottom: settings.bottomMargin,
+    };
+    const totalW = Math.round(window.innerWidth * dpr) + startMargins.left + startMargins.right;
+    const totalH = Math.round(window.innerHeight * dpr) + startMargins.top + startMargins.bottom;
+    const minW = 420;
+    const minH = 300;
+    let rafId = 0;
+    let latestEvent: PointerEvent | null = null;
+
+    const applyMove = (ev: PointerEvent) => {
+      const dx = Math.round((ev.screenX - startX) * dpr);
+      const dy = Math.round((ev.screenY - startY) * dpr);
+
+      let left = startMargins.left;
+      let right = startMargins.right;
+      let top = startMargins.top;
+      let bottom = startMargins.bottom;
+
+      if (mode === "move") {
+        const horizSpace = startMargins.left + startMargins.right;
+        const vertSpace = startMargins.top + startMargins.bottom;
+        left = Math.max(0, Math.min(horizSpace, startMargins.left + dx));
+        right = horizSpace - left;
+        top = Math.max(0, Math.min(vertSpace, startMargins.top + dy));
+        bottom = vertSpace - top;
+      } else {
+        if (mode.includes("w")) {
+          left = Math.max(0, Math.min(totalW - right - minW, startMargins.left + dx));
+        }
+        if (mode.includes("e")) {
+          right = Math.max(0, Math.min(totalW - left - minW, startMargins.right - dx));
+        }
+        if (mode.includes("n")) {
+          top = Math.max(0, Math.min(totalH - bottom - minH, startMargins.top + dy));
+        }
+        if (mode.includes("s")) {
+          bottom = Math.max(0, Math.min(totalH - top - minH, startMargins.bottom - dy));
+        }
+      }
+
+      setSettings((prev) =>
+        prev.leftMargin === left &&
+        prev.rightMargin === right &&
+        prev.topMargin === top &&
+        prev.bottomMargin === bottom
+          ? prev
+          : {
+              ...prev,
+              leftMargin: left,
+              rightMargin: right,
+              topMargin: top,
+              bottomMargin: bottom,
+            }
+      );
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      latestEvent = ev;
+      if (rafId === 0) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (latestEvent) applyMove(latestEvent);
+        });
+      }
+    };
+
+    const onUp = () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
   return (
-    <div className="h-screen w-screen flex flex-col box-border">
+    <div className="relative h-screen w-screen flex flex-col box-border">
       <div
         className={`flex flex-col flex-1 min-h-0 rounded-2xl border p-5 backdrop-blur-md transition-colors ${
           isLight
@@ -371,8 +466,13 @@ function MainCalendar() {
             : `rgba(248, 250, 252, ${settings.panelOpacity})`,
         }}
       >
-        {/* Top Header */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-4 pb-4">
+        {/* Top Header (drag empty space to move calendar) */}
+        <header
+          onPointerDown={(e) => startWindowDrag("move", e)}
+          className={`flex h-12 shrink-0 items-center justify-between gap-4 pb-4 ${
+            status.editMode ? "cursor-grab active:cursor-grabbing" : ""
+          }`}
+        >
           <div className="flex items-center gap-3 whitespace-nowrap min-w-0">
             <h1 className="text-xl font-semibold tracking-tight truncate">{rangeTitle}</h1>
             {!status.editMode && (
@@ -691,6 +791,44 @@ function MainCalendar() {
             ×
           </button>
         </div>
+      )}
+
+      {/* Edge & Corner Resize Handles (Unlocked Mode) */}
+      {status.editMode && (
+        <>
+          <div
+            onPointerDown={(e) => startWindowDrag("n", e)}
+            className="fixed inset-x-3 top-0 z-40 h-1.5 cursor-ns-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("s", e)}
+            className="fixed inset-x-3 bottom-0 z-40 h-1.5 cursor-ns-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("w", e)}
+            className="fixed inset-y-3 left-0 z-40 w-1.5 cursor-ew-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("e", e)}
+            className="fixed inset-y-3 right-0 z-40 w-1.5 cursor-ew-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("nw", e)}
+            className="fixed top-0 left-0 z-40 h-3 w-3 cursor-nwse-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("ne", e)}
+            className="fixed top-0 right-0 z-40 h-3 w-3 cursor-nesw-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("sw", e)}
+            className="fixed bottom-0 left-0 z-40 h-3 w-3 cursor-nesw-resize"
+          />
+          <div
+            onPointerDown={(e) => startWindowDrag("se", e)}
+            className="fixed bottom-0 right-0 z-40 h-3 w-3 cursor-nwse-resize"
+          />
+        </>
       )}
     </div>
   );
