@@ -31,7 +31,7 @@ mod imp {
     use super::MonitorInfo;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
     use windows::Win32::Foundation::{BOOL, ERROR_FILE_NOT_FOUND, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
@@ -46,7 +46,8 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, EnumWindows, EVENT_SYSTEM_FOREGROUND, FindWindowExW,
         FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GWLP_HWNDPARENT,
-        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW, SC_MINIMIZE,
+        GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, IsWindowVisible, MONITORINFOF_PRIMARY, PostMessageW,
+        RegisterWindowMessageW, SC_MINIMIZE,
         SIZE_MINIMIZED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
         SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_APP, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
@@ -58,7 +59,9 @@ mod imp {
     const WM_APP_RESTORE_DESKTOP: u32 = WM_APP + 1;
     static ORIG_MAIN_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static MAIN_HWND_RAW: AtomicIsize = AtomicIsize::new(0);
+    static PILL_HWND_RAW: AtomicIsize = AtomicIsize::new(0);
     static FOREGROUND_HOOK: AtomicIsize = AtomicIsize::new(0);
+    static TASKBAR_CREATED_MSG: AtomicU32 = AtomicU32::new(0);
     static ATTACHED_TO_DESKTOP: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "system" fn foreground_win_event_proc(
@@ -115,10 +118,24 @@ mod imp {
         {
             let _ = unsafe { PostMessageW(hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0)) };
         }
+        let taskbar_created = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
+        if taskbar_created != 0
+            && msg == taskbar_created
+            && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed)
+        {
+            let _ = unsafe { PostMessageW(hwnd, WM_APP_RESTORE_DESKTOP, WPARAM(0), LPARAM(0)) };
+        }
         if msg == WM_APP_RESTORE_DESKTOP && ATTACHED_TO_DESKTOP.load(Ordering::Relaxed) {
             unsafe {
                 if let Ok(worker) = find_worker_w() {
                     attach_owner_to_desktop(hwnd, Some(worker));
+                    let pill_raw = PILL_HWND_RAW.load(Ordering::Relaxed);
+                    if pill_raw != 0 {
+                        attach_owner_to_desktop(
+                            HWND(pill_raw as *mut std::ffi::c_void),
+                            Some(worker),
+                        );
+                    }
                 }
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 let _ = SetWindowPos(
@@ -151,6 +168,12 @@ mod imp {
 
     fn ensure_desktop_subclass(hwnd: HWND) {
         MAIN_HWND_RAW.store(hwnd.0 as isize, Ordering::Relaxed);
+        if TASKBAR_CREATED_MSG.load(Ordering::Relaxed) == 0 {
+            let msg_id = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+            if msg_id != 0 {
+                TASKBAR_CREATED_MSG.store(msg_id, Ordering::Relaxed);
+            }
+        }
         if ORIG_MAIN_WNDPROC.load(Ordering::Relaxed) == 0 {
             unsafe {
                 let prev = SetWindowLongPtrW(
@@ -405,6 +428,7 @@ mod imp {
         lock_inset: (f64, f64),
     ) -> Result<(), String> {
         let hwnd = pill.as_hwnd();
+        PILL_HWND_RAW.store(hwnd.0 as isize, Ordering::Relaxed);
         let (x, y, width, _height) = window_rect;
         let (lock_right_css, lock_top_css) = lock_inset;
 
