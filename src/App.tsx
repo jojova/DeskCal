@@ -556,47 +556,49 @@ function MainCalendar() {
           </div>
 
           {status.editMode && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={resetToday}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                  isAtCurrentRange
-                    ? isLight
-                      ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
-                      : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
-                    : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
-                }`}
-                title="Reset to current date & time"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Reset
-              </button>
-              <div className="inline-flex items-center">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => stepRange(-1)}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                  onClick={resetToday}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    isAtCurrentRange
+                      ? isLight
+                        ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
+                        : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
+                      : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
                   }`}
-                  title={`Previous ${stepUnitLabel}`}
+                  title="Reset to current date, time & zoom"
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
                 </button>
-                <button
-                  type="button"
-                  onClick={() => stepRange(1)}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                  }`}
-                  title={`Next ${stepUnitLabel}`}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                <div className="inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => stepRange(-1)}
+                    className={`rounded-lg p-1.5 transition-colors ${
+                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                    }`}
+                    title={`Previous ${stepUnitLabel}`}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepRange(1)}
+                    className={`rounded-lg p-1.5 transition-colors ${
+                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                    }`}
+                    title={`Next ${stepUnitLabel}`}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div
-                className={`ml-1 inline-flex rounded-lg border p-0.5 text-xs ${
+                className={`inline-flex rounded-lg border p-0.5 text-xs ${
                   isLight
                     ? "border-white/15 bg-white/5"
                     : "border-slate-900/15 bg-slate-900/5"
@@ -626,40 +628,7 @@ function MainCalendar() {
                 ))}
               </div>
 
-              {settings.viewMode !== "month" && (
-                <div
-                  className={`inline-flex items-center rounded-lg border p-0.5 ${
-                    isLight
-                      ? "border-white/15 bg-white/5"
-                      : "border-slate-900/15 bg-slate-900/5"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    disabled={(settings.hourHeight ?? 48) <= 24}
-                    onClick={() => adjustZoom(-8)}
-                    className={`rounded-md p-1 transition-colors disabled:opacity-35 ${
-                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                    }`}
-                    title="Zoom out (fit more hours)"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={(settings.hourHeight ?? 48) >= 84}
-                    onClick={() => adjustZoom(8)}
-                    className={`rounded-md p-1 transition-colors disabled:opacity-35 ${
-                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                    }`}
-                    title="Zoom in (larger hour rows)"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <div className="mx-0.5 h-4 w-px bg-current opacity-15" />
+              <div className="h-4 w-px bg-current opacity-15" />
 
               {authStatus.signedIn ? (
                 <button
@@ -737,7 +706,7 @@ function MainCalendar() {
         </header>
 
         {/* Google Calendar-style Day / Week / Month View */}
-        <div className="flex flex-1 min-h-0">
+        <div className="relative flex flex-1 min-h-0">
           {settings.viewMode === "month" ? (
             <MonthGrid
               cells={cells}
@@ -774,6 +743,40 @@ function MainCalendar() {
                 setModalDate(ev.date);
               }}
             />
+          )}
+
+          {/* Floating Bottom-Left Timebar Zoom Pill */}
+          {status.editMode && settings.viewMode !== "month" && (
+            <div
+              className={`absolute bottom-3 left-[66px] z-30 inline-flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md opacity-75 transition-opacity hover:opacity-100 ${
+                isLight
+                  ? "border-white/15 bg-slate-900/80 text-white"
+                  : "border-slate-900/15 bg-white/85 text-slate-900"
+              }`}
+            >
+              <button
+                type="button"
+                disabled={(settings.hourHeight ?? 48) <= 24}
+                onClick={() => adjustZoom(-8)}
+                className={`rounded-lg p-1.5 transition-colors disabled:opacity-35 ${
+                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                }`}
+                title="Zoom out (Ctrl + -)"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={(settings.hourHeight ?? 48) >= 84}
+                onClick={() => adjustZoom(8)}
+                className={`rounded-lg p-1.5 transition-colors disabled:opacity-35 ${
+                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                }`}
+                title="Zoom in (Ctrl + +)"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+            </div>
           )}
         </div>
       </div>
