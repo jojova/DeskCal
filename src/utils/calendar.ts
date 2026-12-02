@@ -187,6 +187,31 @@ export function formatGridHeader(cells: DayCell[]): string {
   return `${m1} – ${m2}`;
 }
 
+export function parseMinutes(hhmm?: string | null): number | null {
+  if (!hhmm) return null;
+  const parts = hhmm.split(":");
+  if (parts.length < 2) return null;
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+  return Math.max(0, Math.min(24 * 60, h * 60 + m));
+}
+
+export function isEventCompleted(
+  ev: { allDay: boolean; startTime?: string | null; endTime?: string | null },
+  isPastDay: boolean,
+  isToday: boolean,
+  nowMinutes: number
+): boolean {
+  if (isPastDay) return true;
+  if (!isToday || ev.allDay) return false;
+  const startMin = parseMinutes(ev.startTime);
+  if (startMin === null) return false;
+  const parsedEnd = parseMinutes(ev.endTime);
+  const endMin = parsedEnd !== null && parsedEnd > startMin ? parsedEnd : Math.min(24 * 60, startMin + 30);
+  return endMin <= nowMinutes;
+}
+
 export function getWeekdayLabels(firstDayOfWeek: 0 | 1): string[] {
   const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   if (firstDayOfWeek === 1) {

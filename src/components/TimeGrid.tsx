@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { CalendarEvent } from "../types/calendar";
-import { DayCell } from "../utils/calendar";
+import { DayCell, parseMinutes } from "../utils/calendar";
 
 interface TimeGridProps {
   cells: DayCell[];
@@ -16,16 +16,6 @@ interface TimeGridProps {
 
 const DEFAULT_HOUR_HEIGHT = 48;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
-
-function parseMinutes(hhmm?: string | null): number | null {
-  if (!hhmm) return null;
-  const parts = hhmm.split(":");
-  if (parts.length < 2) return null;
-  const h = Number(parts[0]);
-  const m = Number(parts[1]);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-  return Math.max(0, Math.min(24 * 60, h * 60 + m));
-}
 
 interface PositionedEvent {
   event: CalendarEvent;
@@ -328,6 +318,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                     const leftPct = (col / totalCols) * 100;
                     const widthPct = (1 / totalCols) * 100;
                     const isCompact = height < 34;
+                    const isCompleted = cell.isPast || (cell.isToday && endMin <= nowMinutes);
 
                     return (
                       <button
@@ -339,7 +330,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                         }}
                         title={`${ev.startTime ?? ""}${ev.endTime ? ` – ${ev.endTime}` : ""} · ${ev.title}${ev.location ? ` (${ev.location})` : ""}`}
                         className={`absolute z-10 flex items-stretch gap-1.5 overflow-hidden rounded-md px-1.5 py-0.5 text-left border transition-colors ${
-                          cell.isPast ? "opacity-65" : "opacity-100"
+                          isCompleted ? "opacity-55 saturate-50" : "opacity-100"
                         } ${
                           isLight
                             ? "border-white/10 bg-slate-950/70 text-white/95 hover:bg-slate-950/90"

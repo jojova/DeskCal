@@ -742,6 +742,7 @@ function MainCalendar() {
             <MonthGrid
               cells={cells}
               eventsByDate={eventsByDate}
+              now={now}
               firstDayOfWeek={settings.firstDayOfWeek}
               editMode={status.editMode}
               textTheme={settings.textTheme}

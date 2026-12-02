@@ -1,11 +1,12 @@
 import React, { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { CalendarEvent } from "../types/calendar";
-import { DayCell, getWeekdayLabels } from "../utils/calendar";
+import { DayCell, getWeekdayLabels, isEventCompleted } from "../utils/calendar";
 
 interface MonthGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
+  now: Date;
   firstDayOfWeek: 0 | 1;
   editMode: boolean;
   textTheme: "light" | "dark";
@@ -19,6 +20,7 @@ const MAX_VISIBLE_EVENTS = 3;
 export const MonthGrid: React.FC<MonthGridProps> = ({
   cells,
   eventsByDate,
+  now,
   firstDayOfWeek,
   editMode,
   textTheme,
@@ -29,6 +31,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
   const weekdays = getWeekdayLabels(firstDayOfWeek);
   const weeks = Math.max(1, Math.ceil(cells.length / 7));
   const isLight = textTheme === "light";
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const lastWheelRef = useRef(0);
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
@@ -128,7 +131,9 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
 
               {/* Google Calendar-style Single-Line Event Rows */}
               <div className="flex flex-col gap-0.5 min-h-0 overflow-hidden">
-                {visibleEvents.map((ev) => (
+                {visibleEvents.map((ev) => {
+                  const isCompleted = isEventCompleted(ev, cell.isPast, cell.isToday, nowMinutes);
+                  return (
                   <button
                     key={`${ev.calendarId}-${ev.id}`}
                     type="button"
@@ -137,7 +142,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                       if (editMode) onSelectEvent(ev);
                     }}
                     className={`flex items-center gap-1.5 rounded px-1.5 py-[3px] text-left text-[11px] leading-tight transition-colors ${
-                      cell.isPast ? "opacity-65" : "opacity-100"
+                      isCompleted ? "opacity-55 saturate-50" : "opacity-100"
                     } ${
                       ev.allDay
                         ? "text-white font-medium shadow-xs"
@@ -164,7 +169,8 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                     )}
                     <span className="truncate font-medium">{ev.title}</span>
                   </button>
-                ))}
+                  );
+                })}
 
                 {extraCount > 0 && (
                   <button
