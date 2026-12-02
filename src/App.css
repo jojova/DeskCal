@@ -23,10 +23,6 @@
   }
 
   /* Minimal, thin translucent scrollbar */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
-  }
   *::-webkit-scrollbar {
     width: 4px;
     height: 4px;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarEvent } from "../types/calendar";
 import { DayCell, parseMinutes } from "../utils/calendar";
 
@@ -100,6 +100,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   onSelectEvent,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollbarWidth, setScrollbarWidth] = useState(4);
   const isLight = textTheme === "light";
   const borderColor = isLight ? "border-white/[0.09]" : "border-slate-900/[0.12]";
   const subBorderColor = isLight ? "border-white/[0.04]" : "border-slate-900/[0.05]";
@@ -107,6 +108,19 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const nowTop = (nowMinutes / 60) * hourHeight;
   const nowLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = Math.max(0, el.offsetWidth - el.clientWidth);
+      setScrollbarWidth((prev) => (prev === w ? prev : w));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Auto-scroll so the current time sits ~30% from the top (showing what's just passed & what's next)
   useEffect(() => {
@@ -127,7 +141,10 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       className={`flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
     >
       {/* Day Column Header */}
-      <div className={`flex shrink-0 border-b pr-[4px] ${borderColor}`}>
+      <div
+        className={`flex shrink-0 border-b ${borderColor}`}
+        style={{ paddingRight: `${scrollbarWidth}px` }}
+      >
         <div className={`w-[54px] shrink-0 border-r ${borderColor}`} />
         <div
           className="grid flex-1 min-w-0"
@@ -186,7 +203,10 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
       {/* All-Day / Multi-Day Strip */}
       {hasAllDay && (
-        <div className={`flex shrink-0 border-b pr-[4px] ${borderColor}`}>
+        <div
+          className={`flex shrink-0 border-b ${borderColor}`}
+          style={{ paddingRight: `${scrollbarWidth}px` }}
+        >
           <div
             className={`w-[54px] shrink-0 border-r ${borderColor} flex items-center justify-end pr-2 text-[10px] font-medium ${
               isLight ? "text-white/45" : "text-slate-900/50"
