@@ -78,7 +78,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => invoke("set_edit_mode", { editMode: true }).catch(() => {})}
-          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20 cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-900/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-slate-900/90 cursor-pointer"
           title="Unlock DeskCal for interaction (Ctrl+Alt+C)"
         >
           <Unlock className="h-3 w-3" />
