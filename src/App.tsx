@@ -381,7 +381,25 @@ function MainCalendar() {
     const minW = 420;
     const minH = 300;
     let rafId = 0;
-    let latestEvent: PointerEvent | null = null;
+    let ipcInFlight = false;
+    let pendingSync = false;
+    let latestMargins = { ...startMargins };
+
+    const flushMargins = () => {
+      if (ipcInFlight) {
+        pendingSync = true;
+        return;
+      }
+      ipcInFlight = true;
+      pendingSync = false;
+      const { left, right, top, bottom } = latestMargins;
+      invoke("set_window_margins", { left, right, top, bottom })
+        .catch(() => {})
+        .finally(() => {
+          ipcInFlight = false;
+          if (pendingSync) flushMargins();
+        });
+    };
 
     const applyMove = (ev: PointerEvent) => {
       const dx = Math.round((ev.screenX - startX) * dpr);
@@ -414,22 +432,18 @@ function MainCalendar() {
         }
       }
 
-      setSettings((prev) =>
-        prev.leftMargin === left &&
-        prev.rightMargin === right &&
-        prev.topMargin === top &&
-        prev.bottomMargin === bottom
-          ? prev
-          : {
-              ...prev,
-              leftMargin: left,
-              rightMargin: right,
-              topMargin: top,
-              bottomMargin: bottom,
-            }
-      );
+      if (
+        latestMargins.left !== left ||
+        latestMargins.right !== right ||
+        latestMargins.top !== top ||
+        latestMargins.bottom !== bottom
+      ) {
+        latestMargins = { left, right, top, bottom };
+        flushMargins();
+      }
     };
 
+    let latestEvent: PointerEvent | null = null;
     const onMove = (ev: PointerEvent) => {
       latestEvent = ev;
       if (rafId === 0) {
@@ -445,6 +459,13 @@ function MainCalendar() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      setSettings((prev) => ({
+        ...prev,
+        leftMargin: latestMargins.left,
+        rightMargin: latestMargins.right,
+        topMargin: latestMargins.top,
+        bottomMargin: latestMargins.bottom,
+      }));
     };
 
     window.addEventListener("pointermove", onMove);

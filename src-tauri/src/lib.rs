@@ -232,13 +232,12 @@ fn set_target_monitor(
 
 #[tauri::command]
 fn set_window_margins(
-    app: AppHandle,
     state: tauri::State<'_, Mutex<AppState>>,
     left: i32,
     right: i32,
     top: i32,
     bottom: i32,
-) -> Result<WallpaperStatus, String> {
+) -> Result<(), String> {
     let mut guard = state
         .lock()
         .map_err(|_| "Failed to lock app state".to_string())?;
@@ -246,7 +245,32 @@ fn set_window_margins(
     guard.margin_right = right;
     guard.margin_top = top;
     guard.margin_bottom = bottom;
-    apply_state_and_emit(&app, &mut guard)
+
+    let hwnd = guard
+        .window_hwnd
+        .ok_or_else(|| "Main window handle is not initialized.".to_string())?;
+    let monitors = list_monitors();
+    let (mx, my, mw, mh) =
+        target_monitor_rect(&monitors, guard.active_monitor, guard.respect_taskbar);
+    let rect = (
+        mx + guard.margin_left,
+        my + guard.margin_top,
+        (mw - guard.margin_left - guard.margin_right).max(360),
+        (mh - guard.margin_top - guard.margin_bottom).max(260),
+    );
+    if !guard.edit_mode {
+        if let Some(pill) = guard.pill_hwnd {
+            let _ = position_unlock_pill(
+                pill,
+                hwnd,
+                guard.worker_w,
+                true,
+                rect,
+                (guard.lock_right_css, guard.lock_top_css),
+            );
+        }
+    }
+    apply_window_mode(hwnd, guard.worker_w, guard.edit_mode, rect)
 }
 
 #[tauri::command]
