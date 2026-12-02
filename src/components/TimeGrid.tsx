@@ -47,7 +47,6 @@ function layoutDayEvents(events: CalendarEvent[]): PositionedEvent[] {
 
   if (timed.length === 0) return [];
 
-  // Cluster overlapping events and assign greedy columns per cluster
   const result: PositionedEvent[] = [];
   let cluster: typeof timed = [];
   let clusterEnd = -1;
@@ -111,20 +110,23 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   const borderColor = isLight ? "border-white/[0.09]" : "border-slate-900/[0.12]";
   const subBorderColor = isLight ? "border-white/[0.04]" : "border-slate-900/[0.05]";
 
-  // Auto-scroll to 07:00 on mount or when switching between Day and Week
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowTop = (nowMinutes / 60) * HOUR_HEIGHT;
+  const nowLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  // Auto-scroll so the current time sits ~30% from the top (showing what's just passed & what's next)
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 7 * HOUR_HEIGHT - 12;
-    }
-  }, [cells.length]);
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = Math.max(0, nowTop - el.clientHeight * 0.3);
+  }, [cells.length, cells[0]?.isoDate]);
 
   const hasAllDay = useMemo(
     () => cells.some((c) => (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay)),
     [cells, eventsByDate]
   );
 
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const nowTop = (nowMinutes / 60) * HOUR_HEIGHT;
+  const todayVisible = cells.some((c) => c.isToday);
 
   return (
     <div
@@ -225,10 +227,17 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                       onClick={() => {
                         if (editMode) onSelectEvent(ev);
                       }}
-                      className="w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium text-white shadow-xs"
-                      style={{ backgroundColor: ev.color }}
+                      className={`flex w-full items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition-colors ${
+                        isLight
+                          ? "bg-slate-950/65 text-white/95 hover:bg-slate-950/85"
+                          : "bg-white/85 text-slate-900 hover:bg-white"
+                      }`}
                     >
-                      {ev.title}
+                      <span
+                        className="h-2.5 w-[3px] shrink-0 rounded-full"
+                        style={{ backgroundColor: ev.color }}
+                      />
+                      <span className="truncate">{ev.title}</span>
                     </button>
                   ))}
                 </div>
@@ -244,11 +253,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           {/* Left Time Gutter */}
           <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
             {HOURS.map((hour) => (
-              <div
-                key={hour}
-                className="relative"
-                style={{ height: `${HOUR_HEIGHT}px` }}
-              >
+              <div key={hour} className="relative" style={{ height: `${HOUR_HEIGHT}px` }}>
                 {hour > 0 && (
                   <span
                     className={`absolute -top-2 right-2 text-[10px] tabular-nums font-medium ${
@@ -260,6 +265,14 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                 )}
               </div>
             ))}
+            {todayVisible && (
+              <span
+                className="pointer-events-none absolute right-1.5 -translate-y-1/2 rounded bg-sky-400 px-1 py-[1px] text-[10px] font-bold tabular-nums text-slate-950 shadow"
+                style={{ top: `${nowTop}px` }}
+              >
+                {nowLabel}
+              </span>
+            )}
           </div>
 
           {/* Day Columns */}
@@ -298,12 +311,12 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                       className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
                       style={{ top: `${nowTop}px` }}
                     >
-                      <span className="-ml-1.5 h-2.5 w-2.5 rounded-full bg-rose-500 shadow" />
-                      <div className="h-[2px] flex-1 bg-rose-500" />
+                      <span className="-ml-1.5 h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)]" />
+                      <div className="h-[2px] flex-1 bg-sky-400/90" />
                     </div>
                   )}
 
-                  {/* Timed Event Blocks */}
+                  {/* Timed Event Blocks (DeskCal Glass + Left Color Bar) */}
                   {positioned.map(({ event: ev, startMin, endMin, col, totalCols }) => {
                     const top = (startMin / 60) * HOUR_HEIGHT;
                     const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
@@ -321,39 +334,58 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           if (editMode) onSelectEvent(ev);
                         }}
                         title={`${ev.startTime ?? ""}${ev.endTime ? ` – ${ev.endTime}` : ""} · ${ev.title}${ev.location ? ` (${ev.location})` : ""}`}
-                        className={`absolute z-10 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-white shadow-sm ring-1 ring-black/20 transition-opacity hover:brightness-110 ${
-                          cell.isPast ? "opacity-75" : "opacity-95"
+                        className={`absolute z-10 flex items-stretch gap-1.5 overflow-hidden rounded-md px-1.5 py-0.5 text-left border transition-colors ${
+                          cell.isPast ? "opacity-65" : "opacity-100"
+                        } ${
+                          isLight
+                            ? "border-white/10 bg-slate-950/70 text-white/95 hover:bg-slate-950/90"
+                            : "border-slate-900/10 bg-white/85 text-slate-900 hover:bg-white"
                         }`}
                         style={{
                           top: `${top}px`,
                           height: `${height}px`,
                           left: `calc(${leftPct}% + 1px)`,
                           width: `calc(${widthPct}% - 3px)`,
-                          backgroundColor: ev.color,
                         }}
                       >
+                        <span
+                          className="w-[3px] shrink-0 rounded-full my-0.5"
+                          style={{ backgroundColor: ev.color }}
+                        />
                         {isCompact ? (
-                          <div className="flex items-center gap-1 text-[10px] leading-tight truncate">
-                            <span className="font-semibold truncate">{ev.title}</span>
+                          <div className="flex min-w-0 flex-1 items-center gap-1 text-[10px] leading-tight">
                             {ev.startTime && (
-                              <span className="opacity-80 shrink-0 tabular-nums">
+                              <span
+                                className={`shrink-0 font-semibold tabular-nums ${
+                                  isLight ? "text-sky-300/90" : "text-sky-700"
+                                }`}
+                              >
                                 {ev.startTime}
                               </span>
                             )}
+                            <span className="font-medium truncate">{ev.title}</span>
                           </div>
                         ) : (
-                          <div className="flex flex-col h-full overflow-hidden">
-                            <div className="text-[11px] font-semibold leading-tight line-clamp-2">
-                              {ev.title}
-                            </div>
+                          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                             {ev.startTime && (
-                              <div className="text-[10px] opacity-85 leading-tight tabular-nums">
+                              <div
+                                className={`text-[10px] font-semibold leading-tight tabular-nums ${
+                                  isLight ? "text-sky-300/90" : "text-sky-700"
+                                }`}
+                              >
                                 {ev.startTime}
                                 {ev.endTime ? ` – ${ev.endTime}` : ""}
                               </div>
                             )}
+                            <div className="text-[11px] font-medium leading-tight line-clamp-2">
+                              {ev.title}
+                            </div>
                             {ev.location && height >= 52 && (
-                              <div className="text-[10px] opacity-80 truncate leading-tight">
+                              <div
+                                className={`text-[10px] truncate leading-tight ${
+                                  isLight ? "text-white/55" : "text-slate-600"
+                                }`}
+                              >
                                 {ev.location}
                               </div>
                             )}
