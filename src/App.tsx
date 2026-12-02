@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, RotateCcw, Settings, Unlock } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  Unlock,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import "./App.css";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
@@ -38,6 +49,7 @@ const DEFAULT_SETTINGS: DeskCalSettings = {
   respectTaskbar: true,
   textTheme: "light",
   viewMode: "week",
+  hourHeight: 48,
 };
 
 function loadSettings(): DeskCalSettings {
@@ -283,15 +295,27 @@ function MainCalendar() {
     setDayOffset(0);
     setWeekOffset(0);
     setMonthOffset(0);
+    setSettings((prev) => ({ ...prev, hourHeight: DEFAULT_SETTINGS.hourHeight }));
     setScrollNonce((n) => n + 1);
   };
 
+  const adjustZoom = (delta: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      hourHeight: Math.max(24, Math.min(84, (prev.hourHeight ?? 48) + delta)),
+    }));
+  };
+
+  const isAtDefaultZoom =
+    settings.viewMode === "month" || (settings.hourHeight ?? 48) === DEFAULT_SETTINGS.hourHeight;
+
   const isAtCurrentRange =
-    settings.viewMode === "day"
+    isAtDefaultZoom &&
+    (settings.viewMode === "day"
       ? dayOffset === 0
       : settings.viewMode === "month"
       ? monthOffset === 0
-      : weekOffset === 0;
+      : weekOffset === 0);
   const stepUnitLabel =
     settings.viewMode === "day"
       ? "day"
@@ -348,16 +372,18 @@ function MainCalendar() {
         }}
       >
         {/* Top Header */}
-        <header className="flex h-12 shrink-0 items-center justify-between pb-4">
-          <div className="flex items-baseline gap-3 whitespace-nowrap">
-            <h1 className="text-2xl font-semibold tracking-tight">{rangeTitle}</h1>
+        <header className="flex h-12 shrink-0 items-center justify-between gap-4 pb-4">
+          <div className="flex items-center gap-3 whitespace-nowrap min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight truncate">{rangeTitle}</h1>
             {!status.editMode && (
               <span
-                className={`text-xs font-medium ${
-                  isLight ? "text-white/55" : "text-slate-900/55"
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  isLight
+                    ? "bg-white/[0.06] text-white/60"
+                    : "bg-slate-900/[0.06] text-slate-900/60"
                 }`}
               >
-                Click-through locked · Ctrl+Alt+C to unlock
+                Locked · Ctrl+Alt+C to unlock
               </span>
             )}
           </div>
@@ -433,7 +459,40 @@ function MainCalendar() {
                 ))}
               </div>
 
-              <div className="mx-1 h-4 w-px bg-current opacity-15" />
+              {settings.viewMode !== "month" && (
+                <div
+                  className={`inline-flex items-center rounded-lg border p-0.5 ${
+                    isLight
+                      ? "border-white/15 bg-white/5"
+                      : "border-slate-900/15 bg-slate-900/5"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={(settings.hourHeight ?? 48) <= 24}
+                    onClick={() => adjustZoom(-8)}
+                    className={`rounded-md p-1 transition-colors disabled:opacity-35 ${
+                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                    }`}
+                    title="Zoom out (fit more hours)"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={(settings.hourHeight ?? 48) >= 84}
+                    onClick={() => adjustZoom(8)}
+                    className={`rounded-md p-1 transition-colors disabled:opacity-35 ${
+                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                    }`}
+                    title="Zoom in (larger hour rows)"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="mx-0.5 h-4 w-px bg-current opacity-15" />
 
               {authStatus.signedIn ? (
                 <button
@@ -534,6 +593,7 @@ function MainCalendar() {
               cells={cells}
               eventsByDate={eventsByDate}
               now={now}
+              hourHeight={settings.hourHeight ?? 48}
               scrollNonce={scrollNonce}
               editMode={status.editMode}
               textTheme={settings.textTheme}
@@ -545,6 +605,7 @@ function MainCalendar() {
                 setEditingEvent(ev);
                 setModalDate(ev.date);
               }}
+              onZoomChange={adjustZoom}
             />
           )}
         </div>

@@ -58,6 +58,7 @@ export interface DeskCalSettings {
   respectTaskbar: boolean;
   textTheme: "light" | "dark";
   viewMode: CalendarView;
+  hourHeight: number;
 }
 
 export interface WallpaperStatus {

@@ -6,14 +6,16 @@ interface TimeGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
   now: Date;
+  hourHeight?: number;
   scrollNonce?: number;
   editMode: boolean;
   textTheme: "light" | "dark";
   onSelectDay: (isoDate: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
+  onZoomChange?: (delta: number) => void;
 }
 
-const HOUR_HEIGHT = 48; // px per hour (1152px total for 24h)
+const DEFAULT_HOUR_HEIGHT = 48;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 function parseMinutes(hhmm?: string | null): number | null {
@@ -101,11 +103,13 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   cells,
   eventsByDate,
   now,
+  hourHeight = DEFAULT_HOUR_HEIGHT,
   scrollNonce = 0,
   editMode,
   textTheme,
   onSelectDay,
   onSelectEvent,
+  onZoomChange,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const isLight = textTheme === "light";
@@ -113,7 +117,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   const subBorderColor = isLight ? "border-white/[0.04]" : "border-slate-900/[0.05]";
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const nowTop = (nowMinutes / 60) * HOUR_HEIGHT;
+  const nowTop = (nowMinutes / 60) * hourHeight;
   const nowLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
   // Auto-scroll so the current time sits ~30% from the top (showing what's just passed & what's next)
@@ -121,7 +125,13 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = Math.max(0, nowTop - el.clientHeight * 0.3);
-  }, [cells.length, cells[0]?.isoDate, scrollNonce]);
+  }, [cells.length, cells[0]?.isoDate, scrollNonce, hourHeight]);
+
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!editMode || !e.ctrlKey || !onZoomChange || e.deltaY === 0) return;
+    e.preventDefault();
+    onZoomChange(e.deltaY < 0 ? 8 : -8);
+  };
 
   const hasAllDay = useMemo(
     () => cells.some((c) => (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay)),
@@ -250,12 +260,12 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       )}
 
       {/* Scrollable 24-Hour Time Grid */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
-        <div className="flex relative" style={{ height: `${24 * HOUR_HEIGHT}px` }}>
+      <div ref={scrollRef} onWheel={handleWheel} className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex relative" style={{ height: `${24 * hourHeight}px` }}>
           {/* Left Time Gutter */}
           <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
             {HOURS.map((hour) => (
-              <div key={hour} className="relative" style={{ height: `${HOUR_HEIGHT}px` }}>
+              <div key={hour} className="relative" style={{ height: `${hourHeight}px` }}>
                 {hour > 0 && (
                   <span
                     className={`absolute -top-2 right-2 text-[10px] tabular-nums font-medium ${
@@ -299,7 +309,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                     <div
                       key={hour}
                       className={`border-b ${borderColor} relative`}
-                      style={{ height: `${HOUR_HEIGHT}px` }}
+                      style={{ height: `${hourHeight}px` }}
                     >
                       <div
                         className={`absolute inset-x-0 top-1/2 border-b border-dashed ${subBorderColor}`}
@@ -320,8 +330,8 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
                   {/* Timed Event Blocks (DeskCal Glass + Left Color Bar) */}
                   {positioned.map(({ event: ev, startMin, endMin, col, totalCols }) => {
-                    const top = (startMin / 60) * HOUR_HEIGHT;
-                    const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
+                    const top = (startMin / 60) * hourHeight;
+                    const rawHeight = ((endMin - startMin) / 60) * hourHeight;
                     const height = Math.max(19, rawHeight - 1);
                     const leftPct = (col / totalCols) * 100;
                     const widthPct = (1 / totalCols) * 100;
