@@ -328,14 +328,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {status.message && (
               <p className="text-[11px] text-amber-300/90 leading-relaxed">{status.message}</p>
             )}
-            <button
-              type="button"
-              onClick={onReattach}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium hover:bg-white/10"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Re-attach to Desktop
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onReattach}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium hover:bg-white/10"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Re-attach
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    leftMargin: 210,
+                    rightMargin: 28,
+                    topMargin: 24,
+                    bottomMargin: 24,
+                  })
+                }
+                className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+                title="Drag header to move, edges to resize — click to reset default position"
+              >
+                Reset Layout
+              </button>
+            </div>
             <label className="flex items-center justify-between pt-1 cursor-pointer">
               <span className="text-white/75">Launch at Windows Startup</span>
               <input
@@ -346,38 +363,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 className="h-4 w-4 accent-sky-400"
               />
             </label>
-          </div>
-
-          {/* Safe Margins (to clear desktop icons) */}
-          <div className="space-y-1.5">
-            <h3 className="font-semibold text-white/80 uppercase tracking-wider text-[10px]">
-              Desktop Margins (px)
-            </h3>
-
-            {(
-              [
-                ["leftMargin", "Left (Icon Columns)", 0, 480],
-                ["rightMargin", "Right", 0, 240],
-                ["topMargin", "Top", 0, 200],
-                ["bottomMargin", "Bottom", 0, 200],
-              ] as const
-            ).map(([key, label, min, max]) => (
-              <div key={key} className="space-y-1">
-                <div className="flex justify-between text-white/75">
-                  <span>{label}</span>
-                  <span className="font-mono">{settings[key]}px</span>
-                </div>
-                <input
-                  type="range"
-                  min={min}
-                  max={max}
-                  step={4}
-                  value={settings[key]}
-                  onChange={(e) => onUpdate({ [key]: Number(e.target.value) })}
-                  className="w-full accent-sky-400"
-                />
-              </div>
-            ))}
           </div>
 
           {/* Appearance */}
