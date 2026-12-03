@@ -385,6 +385,9 @@ mod imp {
 
             let already_visible = IsWindowVisible(hwnd).as_bool();
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+            if already_visible {
+                flags |= SWP_NOZORDER;
+            }
             let mut same_pos = false;
             let mut same_size = false;
             let mut current_rc = RECT::default();
