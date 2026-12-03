@@ -69,6 +69,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
   const [pickerYear, setPickerYear] = useState(initialDate.getFullYear());
   const [pickerMonth, setPickerMonth] = useState(initialDate.getMonth());
   const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
+  const lastWheelRef = useRef(0);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -119,9 +120,24 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
     setPickerMonth(next.getMonth());
   };
 
+  const handleWheel = (e: React.WheelEvent) => {
+    const dominant = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(dominant) < 4) return;
+    const nowMs = Date.now();
+    if (nowMs - lastWheelRef.current < 150) return;
+    lastWheelRef.current = nowMs;
+    const dir = dominant > 0 ? 1 : -1;
+    if (viewMode === "month") {
+      setPickerYear((y) => y + dir);
+    } else {
+      stepPickerMonth(dir);
+    }
+  };
+
   return (
     <div
       ref={ref}
+      onWheel={handleWheel}
       className={`absolute left-0 top-full mt-1 z-50 w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-xl ${
         isLight
           ? "border-white/15 bg-slate-900/95 text-white"
