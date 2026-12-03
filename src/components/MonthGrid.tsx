@@ -48,7 +48,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
 
   return (
     <div
-      className={`relative flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
+      className={`@container relative flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
       onWheel={handleWheel}
     >
       {/* Weekday Header */}
@@ -56,11 +56,12 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
         {weekdays.map((day, idx) => (
           <div
             key={day}
-            className={`py-1.5 text-center text-[11px] font-semibold uppercase tracking-widest ${
+            className={`py-1.5 text-center text-[10px] @[500px]:text-[11px] font-semibold uppercase tracking-wider @[500px]:tracking-widest ${
               idx < 6 ? `border-r ${borderColor}` : ""
             } ${isLight ? "text-white/55" : "text-slate-900/60"}`}
           >
-            {day}
+            <span className="hidden @[500px]:inline">{day}</span>
+            <span className="@[500px]:hidden">{day[0]}</span>
           </div>
         ))}
       </div>
@@ -94,7 +95,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
               onClick={() => {
                 if (editMode) onSelectDay(cell.isoDate);
               }}
-              className={`group relative flex flex-col px-1.5 pt-1 pb-1 transition-colors overflow-hidden ${
+              className={`group relative flex flex-col px-0.5 @[640px]:px-1.5 pt-1 pb-1 transition-colors overflow-hidden ${
                 !isLastCol ? `border-r ${borderColor}` : ""
               } ${!isLastRow ? `border-b ${borderColor}` : ""} ${cellBg} ${
                 editMode
@@ -141,7 +142,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                       e.stopPropagation();
                       if (editMode) onSelectEvent(ev);
                     }}
-                    className={`flex items-center gap-1.5 rounded px-1.5 py-[3px] text-left text-[11px] leading-tight transition-colors ${
+                    className={`flex items-center gap-1 @[640px]:gap-1.5 rounded px-0.5 @[640px]:px-1.5 py-[3px] text-left text-[10px] @[640px]:text-[11px] leading-tight transition-colors ${
                       isCompleted ? "opacity-55 saturate-50" : "opacity-100"
                     } ${
                       ev.allDay
@@ -160,7 +161,7 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                     )}
                     {!ev.allDay && ev.startTime && (
                       <span
-                        className={`shrink-0 tabular-nums text-[10px] font-medium ${
+                        className={`hidden @[600px]:inline shrink-0 tabular-nums text-[10px] font-medium ${
                           isLight ? "text-white/65" : "text-slate-900/65"
                         }`}
                       >

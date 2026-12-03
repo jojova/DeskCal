@@ -607,7 +607,7 @@ function MainCalendar() {
   return (
     <div className="relative h-screen w-screen flex flex-col box-border">
       <div
-        className={`flex flex-col flex-1 min-h-0 rounded-2xl border p-5 backdrop-blur-md transition-colors ${
+        className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border p-3 @[680px]:p-5 backdrop-blur-md transition-colors ${
           isLight
             ? "border-sky-300/45 text-white"
             : "border-sky-500/45 text-slate-900"
@@ -621,17 +621,17 @@ function MainCalendar() {
         {/* Top Header (drag empty space to move calendar) */}
         <header
           onPointerDown={(e) => startWindowDrag("move", e)}
-          className={`flex h-12 shrink-0 items-center justify-between gap-4 pb-4 ${
+          className={`flex flex-wrap @[760px]:flex-nowrap min-h-12 @[760px]:h-12 shrink-0 items-center justify-between gap-x-3 gap-y-2 pb-3 @[760px]:pb-4 ${
             status.editMode ? "cursor-grab active:cursor-grabbing" : ""
           }`}
         >
-          <div className="relative flex items-center gap-3 whitespace-nowrap min-w-0">
+          <div className="relative flex items-center gap-2 @[680px]:gap-3 whitespace-nowrap min-w-0">
             {status.editMode ? (
               <button
                 type="button"
                 data-date-picker-trigger="true"
                 onClick={() => setPickerOpen((o) => !o)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-xl font-semibold tracking-tight transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-base @[680px]:text-xl font-semibold tracking-tight transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
                 title="Jump to date"
@@ -644,11 +644,13 @@ function MainCalendar() {
                 />
               </button>
             ) : (
-              <h1 className="text-xl font-semibold tracking-tight truncate">{rangeTitle}</h1>
+              <h1 className="text-base @[680px]:text-xl font-semibold tracking-tight truncate">
+                {rangeTitle}
+              </h1>
             )}
             {!status.editMode && (
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                className={`hidden @[520px]:inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                   isLight
                     ? "bg-white/[0.06] text-white/60"
                     : "bg-slate-900/[0.06] text-slate-900/60"
@@ -675,12 +677,12 @@ function MainCalendar() {
           </div>
 
           {status.editMode && (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5 @[760px]:gap-2">
+              <div className="flex items-center gap-0.5 @[760px]:gap-1">
                 <button
                   type="button"
                   onClick={resetToday}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
                     isAtCurrentRange
                       ? isLight
                         ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
@@ -690,7 +692,7 @@ function MainCalendar() {
                   title="Reset to current date, time & zoom"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset
+                  <span className="hidden @[760px]:inline">Reset</span>
                 </button>
                 <div className="inline-flex items-center">
                   <button
@@ -742,7 +744,8 @@ function MainCalendar() {
                         : "text-slate-900/70 hover:text-slate-950"
                     }`}
                   >
-                    {label}
+                    <span className="hidden @[560px]:inline">{label}</span>
+                    <span className="@[560px]:hidden">{label[0]}</span>
                   </button>
                 ))}
               </div>
@@ -782,10 +785,11 @@ function MainCalendar() {
                   setEditingEvent(null);
                   setModalDate(toIsoDate(now));
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2 @[680px]:px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+                title="Create event"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Event
+                <span className="hidden @[680px]:inline">Event</span>
               </button>
 
               <button
@@ -810,7 +814,7 @@ function MainCalendar() {
                     lockRight: r ? window.innerWidth - r.right : undefined,
                   }).catch(() => {});
                 }}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 @[640px]:px-2.5 py-1 text-xs font-medium transition-colors ${
                   isLight
                     ? "bg-white/10 hover:bg-white/20"
                     : "bg-slate-900/10 hover:bg-slate-900/20"
@@ -818,7 +822,7 @@ function MainCalendar() {
                 title="Temporarily make calendar click-through (Ctrl+Alt+C to unlock)"
               >
                 <Lock className="h-3 w-3" />
-                Lock
+                <span className="hidden @[640px]:inline">Lock</span>
               </button>
             </div>
           )}

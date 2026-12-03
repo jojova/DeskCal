@@ -138,14 +138,14 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
   return (
     <div
-      className={`flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
+      className={`@container flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border overflow-hidden ${borderColor}`}
     >
       {/* Day Column Header */}
       <div
         className={`flex shrink-0 border-b ${borderColor}`}
         style={{ paddingRight: `${scrollbarWidth}px` }}
       >
-        <div className={`w-[54px] shrink-0 border-r ${borderColor}`} />
+        <div className={`w-[42px] @[640px]:w-[54px] shrink-0 border-r ${borderColor}`} />
         <div
           className="grid flex-1 min-w-0"
           style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
@@ -170,7 +170,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                 }`}
               >
                 <span
-                  className={`text-[10px] font-semibold uppercase tracking-widest ${
+                  className={`text-[10px] font-semibold uppercase tracking-wider @[560px]:tracking-widest ${
                     cell.isToday
                       ? "text-sky-400"
                       : isLight
@@ -178,10 +178,11 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                       : "text-slate-900/60"
                   }`}
                 >
-                  {weekday}
+                  <span className="hidden @[500px]:inline">{weekday}</span>
+                  <span className="@[500px]:hidden">{weekday[0]}</span>
                 </span>
                 <span
-                  className={`mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${
+                  className={`mt-0.5 inline-flex h-6 w-6 @[640px]:h-7 @[640px]:w-7 items-center justify-center rounded-full text-xs @[640px]:text-sm font-semibold ${
                     cell.isToday
                       ? "bg-sky-400 text-slate-950 font-bold"
                       : cell.isPast
@@ -208,7 +209,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           style={{ paddingRight: `${scrollbarWidth}px` }}
         >
           <div
-            className={`w-[54px] shrink-0 border-r ${borderColor} flex items-center justify-end pr-2 text-[10px] font-medium ${
+            className={`w-[42px] @[640px]:w-[54px] shrink-0 border-r ${borderColor} flex items-center justify-end pr-1.5 @[640px]:pr-2 text-[10px] font-medium ${
               isLight ? "text-white/45" : "text-slate-900/50"
             }`}
           >
@@ -262,12 +263,12 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       >
         <div className="flex relative" style={{ height: `${24 * hourHeight}px` }}>
           {/* Left Time Gutter */}
-          <div className={`w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
+          <div className={`w-[42px] @[640px]:w-[54px] shrink-0 border-r ${borderColor} relative select-none`}>
             {HOURS.map((hour) => (
               <div key={hour} className="relative" style={{ height: `${hourHeight}px` }}>
                 {hour > 0 && (
                   <span
-                    className={`absolute -top-2 right-2 text-[10px] tabular-nums font-medium ${
+                    className={`absolute -top-2 right-1 @[640px]:right-2 text-[9px] @[640px]:text-[10px] tabular-nums font-medium ${
                       isLight ? "text-white/45" : "text-slate-900/50"
                     }`}
                   >
@@ -278,7 +279,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
             ))}
             {todayVisible && (
               <span
-                className="pointer-events-none absolute right-1.5 -translate-y-1/2 rounded bg-sky-400 px-1 py-[1px] text-[10px] font-bold tabular-nums text-slate-950 shadow"
+                className="pointer-events-none absolute right-1 @[640px]:right-1.5 -translate-y-1/2 rounded bg-sky-400 px-1 py-[1px] text-[9px] @[640px]:text-[10px] font-bold tabular-nums text-slate-950 shadow"
                 style={{ top: `${Math.max(9, Math.min(24 * hourHeight - 9, nowTop))}px` }}
               >
                 {nowLabel}
@@ -346,7 +347,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           if (editMode) onSelectEvent(ev);
                         }}
                         title={`${ev.startTime ?? ""}${ev.endTime ? ` – ${ev.endTime}` : ""} · ${ev.title}${ev.location ? ` (${ev.location})` : ""}`}
-                        className={`absolute z-10 flex items-stretch gap-1.5 overflow-hidden rounded-md px-1.5 py-0.5 text-left border transition-colors ${
+                        className={`absolute z-10 flex items-stretch gap-1 @[640px]:gap-1.5 overflow-hidden rounded-md px-0.5 @[640px]:px-1.5 py-0.5 text-left border transition-colors ${
                           isCompleted ? "opacity-55 saturate-50" : "opacity-100"
                         } ${
                           isLight
@@ -361,14 +362,14 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                         }}
                       >
                         <span
-                          className="w-[3px] shrink-0 rounded-full my-0.5"
+                          className="w-[2px] @[640px]:w-[3px] shrink-0 rounded-full my-0.5"
                           style={{ backgroundColor: ev.color }}
                         />
                         {isCompact ? (
                           <div className="flex min-w-0 flex-1 items-center gap-1 text-[10px] leading-tight">
                             {ev.startTime && (
                               <span
-                                className={`shrink-0 font-semibold tabular-nums ${
+                                className={`hidden @[560px]:inline shrink-0 font-semibold tabular-nums ${
                                   isLight ? "text-sky-300/90" : "text-sky-700"
                                 }`}
                               >
@@ -381,7 +382,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                             {ev.startTime && (
                               <div
-                                className={`text-[10px] font-semibold leading-tight tabular-nums ${
+                                className={`hidden @[560px]:block text-[10px] font-semibold leading-tight tabular-nums ${
                                   isLight ? "text-sky-300/90" : "text-sky-700"
                                 }`}
                               >
@@ -389,12 +390,12 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                                 {ev.endTime ? ` – ${ev.endTime}` : ""}
                               </div>
                             )}
-                            <div className="text-[11px] font-medium leading-tight line-clamp-2">
+                            <div className="text-[10px] @[640px]:text-[11px] font-medium leading-tight line-clamp-2">
                               {ev.title}
                             </div>
                             {ev.location && height >= 52 && (
                               <div
-                                className={`text-[10px] truncate leading-tight ${
+                                className={`hidden @[560px]:block text-[10px] truncate leading-tight ${
                                   isLight ? "text-white/55" : "text-slate-600"
                                 }`}
                               >
