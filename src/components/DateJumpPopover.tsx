@@ -68,6 +68,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
 
   const [pickerYear, setPickerYear] = useState(initialDate.getFullYear());
   const [pickerMonth, setPickerMonth] = useState(initialDate.getMonth());
+  const [showMonthYearGrid, setShowMonthYearGrid] = useState(viewMode === "month");
   const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
   const lastWheelRef = useRef(0);
 
@@ -131,7 +132,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
     if (nowMs - lastWheelRef.current < 150) return;
     lastWheelRef.current = nowMs;
     const dir = dominant > 0 ? 1 : -1;
-    if (viewMode === "month") {
+    if (showMonthYearGrid) {
       setPickerYear((y) => y + dir);
     } else {
       stepPickerMonth(dir);
@@ -148,7 +149,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
           : "border-slate-900/15 bg-white/95 text-slate-900"
       }`}
     >
-      {viewMode === "month" ? (
+      {showMonthYearGrid ? (
         <>
           <div className="flex items-center justify-between pb-2.5">
             <button
@@ -170,8 +171,10 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
           <div className="grid grid-cols-3 gap-1.5">
             {MONTH_NAMES.map((label, mIdx) => {
               const isSelected =
-                pickerYear === activeMonthDate.getFullYear() &&
-                mIdx === activeMonthDate.getMonth();
+                viewMode === "month"
+                  ? pickerYear === activeMonthDate.getFullYear() &&
+                    mIdx === activeMonthDate.getMonth()
+                  : pickerYear === pickerYear && mIdx === pickerMonth;
               const isRealCurrent =
                 pickerYear === today.getFullYear() && mIdx === today.getMonth();
               return (
@@ -179,10 +182,15 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
                   key={label}
                   type="button"
                   onClick={() => {
-                    const offset =
-                      (pickerYear - today.getFullYear()) * 12 + (mIdx - today.getMonth());
-                    onSelectMonthOffset(offset);
-                    onClose();
+                    if (viewMode === "month") {
+                      const offset =
+                        (pickerYear - today.getFullYear()) * 12 + (mIdx - today.getMonth());
+                      onSelectMonthOffset(offset);
+                      onClose();
+                    } else {
+                      setPickerMonth(mIdx);
+                      setShowMonthYearGrid(false);
+                    }
                   }}
                   className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
                     isSelected
@@ -210,12 +218,19 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-xs font-semibold tracking-wide">
+            <button
+              type="button"
+              onClick={() => setShowMonthYearGrid(true)}
+              className={`rounded-lg px-2 py-0.5 text-xs font-semibold tracking-wide transition-colors ${
+                isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+              }`}
+              title="Choose month & year"
+            >
               {new Date(pickerYear, pickerMonth, 1).toLocaleDateString("en-US", {
                 month: "long",
                 year: "numeric",
               })}
-            </span>
+            </button>
             <button
               type="button"
               onClick={() => stepPickerMonth(1)}
