@@ -621,7 +621,7 @@ function MainCalendar() {
         {/* Top Header (drag empty space to move calendar) */}
         <header
           onPointerDown={(e) => startWindowDrag("move", e)}
-          className={`flex flex-wrap @[760px]:flex-nowrap min-h-12 @[760px]:h-12 shrink-0 items-center justify-between gap-x-3 gap-y-2 pb-3 @[760px]:pb-4 ${
+          className={`flex flex-wrap @[760px]:flex-nowrap min-h-12 @[760px]:h-12 shrink-0 items-center justify-between gap-x-2 gap-y-1.5 pb-2.5 @[760px]:pb-4 ${
             status.editMode ? "cursor-grab active:cursor-grabbing" : ""
           }`}
         >
@@ -677,131 +677,136 @@ function MainCalendar() {
           </div>
 
           {status.editMode && (
-            <div className="flex flex-wrap items-center gap-1.5 @[760px]:gap-2">
-              <div className="flex items-center gap-0.5 @[760px]:gap-1">
-                <button
-                  type="button"
-                  onClick={resetToday}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
-                    isAtCurrentRange
-                      ? isLight
-                        ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
-                        : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
-                      : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
-                  }`}
-                  title="Reset to current date, time & zoom"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span className="hidden @[760px]:inline">Reset</span>
-                </button>
-                <div className="inline-flex items-center">
+            <>
+              <div className="order-3 w-full @[760px]:order-none @[760px]:w-auto @[760px]:ml-auto flex items-center justify-between @[760px]:justify-end gap-1.5 @[760px]:gap-2">
+                <div className="flex items-center gap-0.5 @[760px]:gap-1">
                   <button
                     type="button"
-                    onClick={() => stepRange(-1)}
-                    className={`rounded-lg p-1.5 transition-colors ${
-                      isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                    onClick={resetToday}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
+                      isAtCurrentRange
+                        ? isLight
+                          ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
+                          : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
+                        : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
                     }`}
-                    title={`Previous ${stepUnitLabel}`}
+                    title="Reset to current date, time & zoom"
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <RotateCcw className="h-3 w-3" />
+                    <span className="hidden @[760px]:inline">Reset</span>
                   </button>
+                  <div className="inline-flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => stepRange(-1)}
+                      className={`rounded-lg p-1.5 transition-colors ${
+                        isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                      }`}
+                      title={`Previous ${stepUnitLabel}`}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepRange(1)}
+                      className={`rounded-lg p-1.5 transition-colors ${
+                        isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                      }`}
+                      title={`Next ${stepUnitLabel}`}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`inline-flex rounded-lg border p-0.5 text-xs ${
+                    isLight
+                      ? "border-white/15 bg-white/5"
+                      : "border-slate-900/15 bg-slate-900/5"
+                  }`}
+                >
+                  {(
+                    [
+                      ["day", "Day"],
+                      ["week", "Week"],
+                      ["month", "Month"],
+                    ] as [CalendarView, string][]
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
+                      className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                        settings.viewMode === mode
+                          ? "bg-sky-400 text-slate-950 font-semibold"
+                          : isLight
+                          ? "text-white/70 hover:text-white"
+                          : "text-slate-900/70 hover:text-slate-950"
+                      }`}
+                    >
+                      <span className="hidden @[560px]:inline">{label}</span>
+                      <span className="@[560px]:hidden">{label[0]}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="hidden @[760px]:block h-4 w-px bg-current opacity-15" />
+
+                <div className="flex items-center gap-1 @[760px]:gap-2">
+                  {authStatus.signedIn ? (
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => handleSyncNow().catch(() => {})}
+                      className={`rounded-lg p-1.5 transition-colors ${
+                        isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                      }`}
+                      title="Sync Google Calendar"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className={`rounded-lg px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
+                        isLight
+                          ? "border border-white/15 bg-white/5 hover:bg-white/15"
+                          : "border border-slate-900/15 bg-slate-900/5 hover:bg-slate-900/15"
+                      }`}
+                      title="Connect Google Calendar (optional)"
+                    >
+                      <span className="hidden @[760px]:inline">Connect Google</span>
+                      <span className="@[760px]:hidden">Google</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => stepRange(1)}
+                    onClick={() => {
+                      setEditingEvent(null);
+                      setModalDate(toIsoDate(now));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2 @[680px]:px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+                    title="Create event"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span className="hidden @[680px]:inline">Event</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
                     className={`rounded-lg p-1.5 transition-colors ${
                       isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                     }`}
-                    title={`Next ${stepUnitLabel}`}
+                    title="Settings"
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <Settings className="h-4 w-4" />
                   </button>
                 </div>
               </div>
-
-              <div
-                className={`inline-flex rounded-lg border p-0.5 text-xs ${
-                  isLight
-                    ? "border-white/15 bg-white/5"
-                    : "border-slate-900/15 bg-slate-900/5"
-                }`}
-              >
-                {(
-                  [
-                    ["day", "Day"],
-                    ["week", "Week"],
-                    ["month", "Month"],
-                  ] as [CalendarView, string][]
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
-                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                      settings.viewMode === mode
-                        ? "bg-sky-400 text-slate-950 font-semibold"
-                        : isLight
-                        ? "text-white/70 hover:text-white"
-                        : "text-slate-900/70 hover:text-slate-950"
-                    }`}
-                  >
-                    <span className="hidden @[560px]:inline">{label}</span>
-                    <span className="@[560px]:hidden">{label[0]}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="h-4 w-px bg-current opacity-15" />
-
-              {authStatus.signedIn ? (
-                <button
-                  type="button"
-                  disabled={syncing}
-                  onClick={() => handleSyncNow().catch(() => {})}
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                  }`}
-                  title="Sync Google Calendar"
-                >
-                  <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                    isLight
-                      ? "border border-white/15 bg-white/5 hover:bg-white/15"
-                      : "border border-slate-900/15 bg-slate-900/5 hover:bg-slate-900/15"
-                  }`}
-                  title="Connect Google Calendar (optional)"
-                >
-                  Connect Google
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingEvent(null);
-                  setModalDate(toIsoDate(now));
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2 @[680px]:px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
-                title="Create event"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden @[680px]:inline">Event</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className={`rounded-lg p-1.5 transition-colors ${
-                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                }`}
-                title="Settings"
-              >
-                <Settings className="h-4 w-4" />
-              </button>
 
               <button
                 ref={lockBtnRef}
@@ -824,7 +829,7 @@ function MainCalendar() {
                 <Lock className="h-3 w-3" />
                 <span className="hidden @[640px]:inline">Lock</span>
               </button>
-            </div>
+            </>
           )}
         </header>
 

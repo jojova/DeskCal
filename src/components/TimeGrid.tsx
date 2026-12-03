@@ -369,7 +369,9 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           <div className="flex min-w-0 flex-1 items-center gap-1 text-[10px] leading-tight">
                             {ev.startTime && (
                               <span
-                                className={`hidden @[560px]:inline shrink-0 font-semibold tabular-nums ${
+                                className={`${
+                                  cells.length > 1 ? "hidden @[560px]:inline" : "inline"
+                                } shrink-0 font-semibold tabular-nums ${
                                   isLight ? "text-sky-300/90" : "text-sky-700"
                                 }`}
                               >
@@ -382,7 +384,9 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                             {ev.startTime && (
                               <div
-                                className={`hidden @[560px]:block text-[10px] font-semibold leading-tight tabular-nums ${
+                                className={`${
+                                  cells.length > 1 ? "hidden @[560px]:block" : "block"
+                                } text-[10px] font-semibold leading-tight tabular-nums ${
                                   isLight ? "text-sky-300/90" : "text-sky-700"
                                 }`}
                               >
@@ -395,7 +399,9 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                             </div>
                             {ev.location && height >= 52 && (
                               <div
-                                className={`hidden @[560px]:block text-[10px] truncate leading-tight ${
+                                className={`${
+                                  cells.length > 1 ? "hidden @[560px]:block" : "block"
+                                } text-[10px] truncate leading-tight ${
                                   isLight ? "text-white/55" : "text-slate-600"
                                 }`}
                               >
