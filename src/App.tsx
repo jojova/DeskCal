@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Lock,
@@ -14,6 +15,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import "./App.css";
+import { DateJumpPopover } from "./components/DateJumpPopover";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
@@ -117,6 +119,7 @@ function MainCalendar() {
   });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const lockBtnRef = useRef<HTMLButtonElement>(null);
   const [modalDate, setModalDate] = useState<string | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -200,6 +203,7 @@ function MainCalendar() {
       setStatus(event.payload);
       if (!event.payload.editMode) {
         setSettingsOpen(false);
+        setPickerOpen(false);
         setModalDate(null);
         setEditingEvent(null);
       }
@@ -224,6 +228,8 @@ function MainCalendar() {
           setEditingEvent(null);
         } else if (settingsOpen) {
           setSettingsOpen(false);
+        } else if (pickerOpen) {
+          setPickerOpen(false);
         } else {
           const r = lockBtnRef.current?.getBoundingClientRect();
           invoke("set_edit_mode", {
@@ -330,7 +336,15 @@ function MainCalendar() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [status.editMode, settings.viewMode, settings.hourHeight, modalDate, editingEvent, settingsOpen]);
+  }, [
+    status.editMode,
+    settings.viewMode,
+    settings.hourHeight,
+    modalDate,
+    editingEvent,
+    settingsOpen,
+    pickerOpen,
+  ]);
 
   // Support Ctrl + Scroll and Touchpad Pinch-to-Zoom (which dispatches ctrlKey wheel events)
   useEffect(() => {
@@ -611,8 +625,27 @@ function MainCalendar() {
             status.editMode ? "cursor-grab active:cursor-grabbing" : ""
           }`}
         >
-          <div className="flex items-center gap-3 whitespace-nowrap min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight truncate">{rangeTitle}</h1>
+          <div className="relative flex items-center gap-3 whitespace-nowrap min-w-0">
+            {status.editMode ? (
+              <button
+                type="button"
+                data-date-picker-trigger="true"
+                onClick={() => setPickerOpen((o) => !o)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-xl font-semibold tracking-tight transition-colors ${
+                  isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                }`}
+                title="Jump to date"
+              >
+                <span className="truncate">{rangeTitle}</span>
+                <ChevronDown
+                  className={`h-4 w-4 opacity-60 transition-transform ${
+                    pickerOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            ) : (
+              <h1 className="text-xl font-semibold tracking-tight truncate">{rangeTitle}</h1>
+            )}
             {!status.editMode && (
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
@@ -623,6 +656,21 @@ function MainCalendar() {
               >
                 Locked · Ctrl+Alt+C to unlock
               </span>
+            )}
+            {pickerOpen && status.editMode && (
+              <DateJumpPopover
+                viewMode={settings.viewMode}
+                now={now}
+                firstDayOfWeek={settings.firstDayOfWeek}
+                dayOffset={dayOffset}
+                weekOffset={weekOffset}
+                monthOffset={monthOffset}
+                textTheme={settings.textTheme}
+                onSelectDayOffset={setDayOffset}
+                onSelectWeekOffset={setWeekOffset}
+                onSelectMonthOffset={setMonthOffset}
+                onClose={() => setPickerOpen(false)}
+              />
             )}
           </div>
 
