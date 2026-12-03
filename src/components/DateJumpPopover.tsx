@@ -68,7 +68,9 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
 
   const [pickerYear, setPickerYear] = useState(initialDate.getFullYear());
   const [pickerMonth, setPickerMonth] = useState(initialDate.getMonth());
-  const [showMonthYearGrid, setShowMonthYearGrid] = useState(viewMode === "month");
+  const [pickerLevel, setPickerLevel] = useState<"days" | "months" | "years">(
+    viewMode === "month" ? "months" : "days"
+  );
   const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
   const lastWheelRef = useRef(0);
 
@@ -132,12 +134,17 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
     if (nowMs - lastWheelRef.current < 150) return;
     lastWheelRef.current = nowMs;
     const dir = dominant > 0 ? 1 : -1;
-    if (showMonthYearGrid) {
+    if (pickerLevel === "years") {
+      setPickerYear((y) => y + dir * 10);
+    } else if (pickerLevel === "months") {
       setPickerYear((y) => y + dir);
     } else {
       stepPickerMonth(dir);
     }
   };
+
+  const decadeStart = Math.floor(pickerYear / 10) * 10;
+  const yearGrid = Array.from({ length: 12 }, (_, i) => decadeStart - 1 + i);
 
   return (
     <div
@@ -149,7 +156,59 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
           : "border-slate-900/15 bg-white/95 text-slate-900"
       }`}
     >
-      {showMonthYearGrid ? (
+      {pickerLevel === "years" ? (
+        <>
+          <div className="flex items-center justify-between pb-2.5">
+            <button
+              type="button"
+              onClick={() => setPickerYear((y) => y - 10)}
+              className={`rounded-lg p-1 ${isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"}`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-xs font-semibold tracking-wide">
+              {decadeStart} – {decadeStart + 9}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPickerYear((y) => y + 10)}
+              className={`rounded-lg p-1 ${isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"}`}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {yearGrid.map((yr) => {
+              const inDecade = yr >= decadeStart && yr <= decadeStart + 9;
+              const isSelected = yr === pickerYear;
+              const isRealCurrent = yr === today.getFullYear();
+              return (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => {
+                    setPickerYear(yr);
+                    setPickerLevel("months");
+                  }}
+                  className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? "bg-sky-400 text-slate-950 font-semibold"
+                      : isRealCurrent
+                      ? "ring-1 ring-sky-400/60 hover:bg-sky-400/20"
+                      : !inDecade
+                      ? "opacity-40 hover:opacity-80"
+                      : isLight
+                      ? "text-white/85 hover:bg-white/10"
+                      : "text-slate-900/85 hover:bg-slate-900/10"
+                  }`}
+                >
+                  {yr}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : pickerLevel === "months" ? (
         <>
           <div className="flex items-center justify-between pb-2.5">
             <button
@@ -159,7 +218,16 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-xs font-semibold tracking-wide">{pickerYear}</span>
+            <button
+              type="button"
+              onClick={() => setPickerLevel("years")}
+              className={`rounded-lg px-2 py-0.5 text-xs font-semibold tracking-wide transition-colors ${
+                isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+              }`}
+              title="Choose year"
+            >
+              {pickerYear}
+            </button>
             <button
               type="button"
               onClick={() => setPickerYear((y) => y + 1)}
@@ -174,7 +242,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
                 viewMode === "month"
                   ? pickerYear === activeMonthDate.getFullYear() &&
                     mIdx === activeMonthDate.getMonth()
-                  : pickerYear === pickerYear && mIdx === pickerMonth;
+                  : mIdx === pickerMonth;
               const isRealCurrent =
                 pickerYear === today.getFullYear() && mIdx === today.getMonth();
               return (
@@ -189,7 +257,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
                       onClose();
                     } else {
                       setPickerMonth(mIdx);
-                      setShowMonthYearGrid(false);
+                      setPickerLevel("days");
                     }
                   }}
                   className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
@@ -220,7 +288,7 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setShowMonthYearGrid(true)}
+              onClick={() => setPickerLevel("months")}
               className={`rounded-lg px-2 py-0.5 text-xs font-semibold tracking-wide transition-colors ${
                 isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
               }`}
