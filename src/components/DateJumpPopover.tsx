@@ -78,8 +78,8 @@ export const DateJumpPopover: React.FC<DateJumpPopoverProps> = ({
         onClose();
       }
     };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
   }, [onClose]);
 
   const pickerMonthOffset =
