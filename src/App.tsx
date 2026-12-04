@@ -1025,6 +1025,54 @@ function MainCalendar() {
             </div>
           )}
         </div>
+
+        {settingsOpen && (
+          <SettingsDrawer
+            settings={settings}
+            monitors={monitors}
+            status={status}
+            authStatus={authStatus}
+            calendars={calendars}
+            lastSyncAt={lastSyncAt}
+            syncing={syncing}
+            onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onResetLayout={animateResetLayout}
+            onSelectMonitor={(index) =>
+              invoke("set_target_monitor", {
+                monitorIndex: index,
+                respectTaskbar: settings.respectTaskbar,
+              }).catch(() => {})
+            }
+            onReattach={() => invoke("reattach_wallpaper").catch(() => {})}
+            onSaveOAuth={async (clientId, clientSecret) => {
+              const updated = await invoke<AuthStatus>("save_oauth_credentials", {
+                clientId,
+                clientSecret: clientSecret ?? null,
+              });
+              setAuthStatus(updated);
+            }}
+            onGoogleSignIn={async () => {
+              await invoke("start_google_signin");
+              await refreshData();
+              showToast("Google Calendar connected.", "success");
+            }}
+            onCancelGoogleSignIn={async () => {
+              await invoke("cancel_google_signin");
+            }}
+            onGoogleSignOut={async () => {
+              await invoke("sign_out_google");
+              await refreshData();
+              showToast("Signed out of Google Calendar.", "info");
+            }}
+            onNotify={showToast}
+            onSyncNow={handleSyncNow}
+            onToggleCalendar={async (calendarId, selected) => {
+              await invoke("set_calendar_selected", { calendarId, selected });
+              await refreshData();
+            }}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </div>
 
       {modalDate && (
@@ -1038,54 +1086,6 @@ function MainCalendar() {
             setModalDate(null);
             setEditingEvent(null);
           }}
-        />
-      )}
-
-      {settingsOpen && (
-        <SettingsDrawer
-          settings={settings}
-          monitors={monitors}
-          status={status}
-          authStatus={authStatus}
-          calendars={calendars}
-          lastSyncAt={lastSyncAt}
-          syncing={syncing}
-          onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-          onResetLayout={animateResetLayout}
-          onSelectMonitor={(index) =>
-            invoke("set_target_monitor", {
-              monitorIndex: index,
-              respectTaskbar: settings.respectTaskbar,
-            }).catch(() => {})
-          }
-          onReattach={() => invoke("reattach_wallpaper").catch(() => {})}
-          onSaveOAuth={async (clientId, clientSecret) => {
-            const updated = await invoke<AuthStatus>("save_oauth_credentials", {
-              clientId,
-              clientSecret: clientSecret ?? null,
-            });
-            setAuthStatus(updated);
-          }}
-          onGoogleSignIn={async () => {
-            await invoke("start_google_signin");
-            await refreshData();
-            showToast("Google Calendar connected.", "success");
-          }}
-          onCancelGoogleSignIn={async () => {
-            await invoke("cancel_google_signin");
-          }}
-          onGoogleSignOut={async () => {
-            await invoke("sign_out_google");
-            await refreshData();
-            showToast("Signed out of Google Calendar.", "info");
-          }}
-          onNotify={showToast}
-          onSyncNow={handleSyncNow}
-          onToggleCalendar={async (calendarId, selected) => {
-            await invoke("set_calendar_selected", { calendarId, selected });
-            await refreshData();
-          }}
-          onClose={() => setSettingsOpen(false)}
         />
       )}
 
