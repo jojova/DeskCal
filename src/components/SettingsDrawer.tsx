@@ -315,8 +315,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
                 <input
                   type="range"
-                  min={0.05}
-                  max={0.75}
+                  min={0}
+                  max={1}
                   step={0.05}
                   value={settings.panelOpacity}
                   onChange={(e) => onUpdate({ panelOpacity: Number(e.target.value) })}
