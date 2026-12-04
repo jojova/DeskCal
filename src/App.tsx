@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  CalendarDays,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -124,7 +126,7 @@ function MainCalendar() {
   });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tasksOpen, setTasksOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"calendar" | "tasks">("calendar");
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [taskLists, setTaskLists] = useState<TaskListInfo[]>([]);
   const [tasksError, setTasksError] = useState<string | null>(null);
@@ -238,7 +240,6 @@ function MainCalendar() {
       setStatus(event.payload);
       if (!event.payload.editMode) {
         setSettingsOpen(false);
-        setTasksOpen(false);
         setPickerOpen(false);
         setModalDate(null);
         setEditingEvent(null);
@@ -264,8 +265,6 @@ function MainCalendar() {
           setEditingEvent(null);
         } else if (settingsOpen) {
           setSettingsOpen(false);
-        } else if (tasksOpen) {
-          setTasksOpen(false);
         } else if (pickerOpen) {
           setPickerOpen(false);
         } else {
@@ -279,7 +278,7 @@ function MainCalendar() {
         return;
       }
 
-      if (status.editMode && !modalDate && !editingEvent && !settingsOpen) {
+      if (status.editMode && activeTab === "calendar" && !modalDate && !editingEvent && !settingsOpen) {
         const target = e.target as HTMLElement | null;
         const isTyping =
           target?.tagName === "INPUT" ||
@@ -376,18 +375,18 @@ function MainCalendar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     status.editMode,
+    activeTab,
     settings.viewMode,
     settings.hourHeight,
     modalDate,
     editingEvent,
     settingsOpen,
-    tasksOpen,
     pickerOpen,
   ]);
 
   // Support Ctrl + Scroll and Touchpad Pinch-to-Zoom (which dispatches ctrlKey wheel events)
   useEffect(() => {
-    if (!status.editMode || settings.viewMode === "month") return;
+    if (!status.editMode || activeTab !== "calendar" || settings.viewMode === "month") return;
     let accum = 0;
     const handleWheel = (e: WheelEvent) => {
       if (!e.ctrlKey || e.deltaY === 0) return;
@@ -839,7 +838,11 @@ function MainCalendar() {
           }`}
         >
           <div className="relative flex items-center gap-2 @[680px]:gap-3 whitespace-nowrap min-w-0">
-            {status.editMode ? (
+            {activeTab === "tasks" ? (
+              <h1 className="text-base @[680px]:text-xl font-semibold tracking-tight truncate">
+                Tasks
+              </h1>
+            ) : status.editMode ? (
               <button
                 type="button"
                 data-date-picker-trigger="true"
@@ -872,7 +875,7 @@ function MainCalendar() {
                 Locked · Ctrl+Alt+C to unlock
               </span>
             )}
-            {pickerOpen && status.editMode && (
+            {pickerOpen && status.editMode && activeTab === "calendar" && (
               <DateJumpPopover
                 viewMode={settings.viewMode}
                 now={now}
@@ -892,91 +895,83 @@ function MainCalendar() {
           {status.editMode && (
             <>
               <div className="order-3 w-full @[760px]:order-none @[760px]:w-auto @[760px]:ml-auto flex items-center justify-between @[760px]:justify-end gap-1.5 @[760px]:gap-2">
-                <div className="flex items-center gap-0.5 @[760px]:gap-1">
-                  <button
-                    type="button"
-                    onClick={resetToday}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
-                      isAtCurrentRange
-                        ? isLight
-                          ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
-                          : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
-                        : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
-                    }`}
-                    title="Reset to current date, time & zoom"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span className="hidden @[760px]:inline">Reset</span>
-                  </button>
-                  <div className="inline-flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => stepRange(-1)}
-                      className={`rounded-lg p-1.5 transition-colors ${
-                        isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                      }`}
-                      title={`Previous ${stepUnitLabel}`}
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => stepRange(1)}
-                      className={`rounded-lg p-1.5 transition-colors ${
-                        isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
-                      }`}
-                      title={`Next ${stepUnitLabel}`}
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+                {activeTab === "calendar" && (
+                  <>
+                    <div className="flex items-center gap-0.5 @[760px]:gap-1">
+                      <button
+                        type="button"
+                        onClick={resetToday}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 @[760px]:px-2.5 py-1 text-xs font-medium transition-colors ${
+                          isAtCurrentRange
+                            ? isLight
+                              ? "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/10 hover:text-white"
+                              : "border-slate-900/10 bg-slate-900/[0.04] text-slate-900/65 hover:bg-slate-900/10 hover:text-slate-950"
+                            : "border-sky-400/50 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25"
+                        }`}
+                        title="Reset to current date, time & zoom"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span className="hidden @[760px]:inline">Reset</span>
+                      </button>
+                      <div className="inline-flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => stepRange(-1)}
+                          className={`rounded-lg p-1.5 transition-colors ${
+                            isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                          }`}
+                          title={`Previous ${stepUnitLabel}`}
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stepRange(1)}
+                          className={`rounded-lg p-1.5 transition-colors ${
+                            isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
+                          }`}
+                          title={`Next ${stepUnitLabel}`}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
 
-                <div
-                  className={`inline-flex rounded-lg border p-0.5 text-xs ${
-                    isLight
-                      ? "border-white/15 bg-white/5"
-                      : "border-slate-900/15 bg-slate-900/5"
-                  }`}
-                >
-                  {(
-                    [
-                      ["day", "Day"],
-                      ["week", "Week"],
-                      ["month", "Month"],
-                      ["tasks", "Tasks"],
-                    ] as [CalendarView, string][]
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors ${
-                        settings.viewMode === mode
-                          ? "bg-sky-400 text-slate-950 font-semibold"
-                          : isLight
-                          ? "text-white/70 hover:text-white"
-                          : "text-slate-900/70 hover:text-slate-950"
+                    <div
+                      className={`inline-flex rounded-lg border p-0.5 text-xs ${
+                        isLight
+                          ? "border-white/15 bg-white/5"
+                          : "border-slate-900/15 bg-slate-900/5"
                       }`}
                     >
-                      <span className="hidden @[560px]:inline">{label}</span>
-                      <span className="@[560px]:hidden">{label[0]}</span>
-                      {mode === "tasks" && pendingTaskCount > 0 && (
-                        <span
-                          className={`rounded-full px-1 text-[9px] font-bold leading-tight ${
-                            settings.viewMode === "tasks"
-                              ? "bg-slate-950/20 text-slate-950"
-                              : "bg-sky-400/25 text-sky-300"
+                      {(
+                        [
+                          ["day", "Day"],
+                          ["week", "Week"],
+                          ["month", "Month"],
+                        ] as [CalendarView, string][]
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
+                          className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                            settings.viewMode === mode
+                              ? "bg-sky-400 text-slate-950 font-semibold"
+                              : isLight
+                              ? "text-white/70 hover:text-white"
+                              : "text-slate-900/70 hover:text-slate-950"
                           }`}
                         >
-                          {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
+                          <span className="hidden @[560px]:inline">{label}</span>
+                          <span className="@[560px]:hidden">{label[0]}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                <div className="hidden @[760px]:block h-4 w-px bg-current opacity-15" />
+                    <div className="hidden @[760px]:block h-4 w-px bg-current opacity-15" />
+                  </>
+                )}
 
                 <div className="flex items-center gap-1 @[760px]:gap-2">
                   {authStatus.signedIn ? (
@@ -1007,18 +1002,20 @@ function MainCalendar() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingEvent(null);
-                      setModalDate(toIsoDate(now));
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2 @[680px]:px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
-                    title="Create event"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span className="hidden @[680px]:inline">Event</span>
-                  </button>
+                  {activeTab === "calendar" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEvent(null);
+                        setModalDate(toIsoDate(now));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2 @[680px]:px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+                      title="Create event"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span className="hidden @[680px]:inline">Event</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1033,6 +1030,60 @@ function MainCalendar() {
                     <Settings className="h-4 w-4" />
                   </button>
                 </div>
+              </div>
+
+              {/* Standalone Main Tab Switcher: Calendar | Tasks */}
+              <div
+                className={`inline-flex rounded-lg border p-0.5 text-xs ${
+                  isLight
+                    ? "border-white/15 bg-white/5"
+                    : "border-slate-900/15 bg-slate-900/5"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("calendar")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium transition-colors ${
+                    activeTab === "calendar"
+                      ? "bg-sky-400 text-slate-950 font-semibold"
+                      : isLight
+                      ? "text-white/70 hover:text-white"
+                      : "text-slate-900/70 hover:text-slate-950"
+                  }`}
+                  title="Calendar"
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  <span className="hidden @[640px]:inline">Calendar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setActiveTab("tasks");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium transition-colors ${
+                    activeTab === "tasks"
+                      ? "bg-sky-400 text-slate-950 font-semibold"
+                      : isLight
+                      ? "text-white/70 hover:text-white"
+                      : "text-slate-900/70 hover:text-slate-950"
+                  }`}
+                  title="Tasks"
+                >
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  <span className="hidden @[640px]:inline">Tasks</span>
+                  {pendingTaskCount > 0 && (
+                    <span
+                      className={`rounded-full px-1 text-[9px] font-bold leading-tight ${
+                        activeTab === "tasks"
+                          ? "bg-slate-950/20 text-slate-950"
+                          : "bg-sky-400/25 text-sky-300"
+                      }`}
+                    >
+                      {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
+                    </span>
+                  )}
+                </button>
               </div>
 
               <button
@@ -1062,7 +1113,7 @@ function MainCalendar() {
 
         {/* Google Calendar-style Day / Week / Month / Tasks View */}
         <div className="relative flex flex-1 min-h-0">
-          {settings.viewMode === "tasks" ? (
+          {activeTab === "tasks" ? (
             <TasksBoard
               tasks={tasks}
               taskLists={taskLists}
@@ -1125,7 +1176,7 @@ function MainCalendar() {
           )}
 
           {/* Floating Bottom-Right Timebar Zoom Pill */}
-          {status.editMode && settings.viewMode !== "month" && settings.viewMode !== "tasks" && (
+          {status.editMode && activeTab === "calendar" && settings.viewMode !== "month" && (
             <div
               className={`absolute bottom-3 right-4 z-30 inline-flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md opacity-75 transition-opacity hover:opacity-100 ${
                 isLight
