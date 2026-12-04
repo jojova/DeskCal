@@ -80,40 +80,83 @@ fn to_cached_task(task_list_id: &str, item: GoogleTaskItem) -> CachedTask {
 }
 
 pub async fn sync_all_tasks(auth: &AuthManager, db: &Database) -> Result<TaskSyncSummary, String> {
-    let token = auth.get_valid_access_token(db).await?;
-    let client = auth.http_client();
-
-    let resp = client
-        .get(format!("{TASKS_API_BASE}/users/@me/lists"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Failed to reach Google Tasks API: {e}"))?;
-
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        if status.as_u16() == 403 {
-            return Err("Google Tasks permission required. Sign out and sign back in via Settings.".to_string());
-        }
-        return Err(format!("Google Tasks lists error ({status}): {body}"));
+    let accounts = auth.list_effective_accounts(db)?;
+    if accounts.is_empty() {
+        return Err("Not signed in to any Google account.".to_string());
     }
 
-    let list_data: TaskListsResponse = resp
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse task lists response: {e}"))?;
+    let client = auth.http_client();
+    let mut lists: Vec<TaskListInfo> = Vec::new();
+    let mut first_error: Option<String> = None;
+    let mut any_ok = false;
 
-    let lists: Vec<TaskListInfo> = list_data
-        .items
-        .unwrap_or_default()
-        .into_iter()
-        .map(|l| TaskListInfo {
-            id: l.id,
-            title: l.title.unwrap_or_else(|| "My Tasks".to_string()),
-            selected: true,
-        })
-        .collect();
+    for acc in accounts {
+        let token = match auth.get_valid_access_token_for(db, &acc.id).await {
+            Ok(t) => t,
+            Err(err) => {
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+                continue;
+            }
+        };
+
+        let resp = match client
+            .get(format!("{TASKS_API_BASE}/users/@me/lists"))
+            .bearer_auth(&token)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                if first_error.is_none() {
+                    first_error = Some(format!("Failed to reach Google Tasks API: {e}"));
+                }
+                continue;
+            }
+        };
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            let err = if status.as_u16() == 403 {
+                format!(
+                    "Google Tasks permission required for {}. Sign out and sign back in via Settings.",
+                    acc.email
+                )
+            } else {
+                format!("Google Tasks lists error ({status}): {body}")
+            };
+            if first_error.is_none() {
+                first_error = Some(err);
+            }
+            continue;
+        }
+
+        let list_data: TaskListsResponse = match resp.json().await {
+            Ok(d) => d,
+            Err(e) => {
+                if first_error.is_none() {
+                    first_error = Some(format!("Failed to parse task lists response: {e}"));
+                }
+                continue;
+            }
+        };
+
+        any_ok = true;
+        for l in list_data.items.unwrap_or_default() {
+            lists.push(TaskListInfo {
+                id: l.id,
+                account_id: acc.id.clone(),
+                title: l.title.unwrap_or_else(|| "My Tasks".to_string()),
+                selected: true,
+            });
+        }
+    }
+
+    if !any_ok {
+        return Err(first_error.unwrap_or_else(|| "Failed to sync Google Tasks.".to_string()));
+    }
 
     db.upsert_task_lists(&lists)?;
 
@@ -121,6 +164,10 @@ pub async fn sync_all_tasks(auth: &AuthManager, db: &Database) -> Result<TaskSyn
     let stored_lists = db.list_task_lists()?;
 
     for list in stored_lists.iter().filter(|l| l.selected) {
+        let token = match auth.get_valid_access_token_for(db, &list.account_id).await {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
         let mut page_token: Option<String> = None;
         let mut fetched: Vec<CachedTask> = Vec::new();
 
@@ -194,7 +241,10 @@ pub async fn create_task(
         return Ok(task);
     }
 
-    let token = auth.get_valid_access_token(db).await?;
+    let account_id = db
+        .get_task_list_account(&input.task_list_id)?
+        .unwrap_or_else(|| "default".to_string());
+    let token = auth.get_valid_access_token_for(db, &account_id).await?;
     let mut payload = serde_json::json!({
         "title": input.title.trim(),
         "status": "needsAction"
@@ -240,7 +290,10 @@ pub async fn toggle_task(
     completed: bool,
 ) -> Result<(), String> {
     if task_list_id != "local" {
-        let token = auth.get_valid_access_token(db).await?;
+        let account_id = db
+            .get_task_list_account(task_list_id)?
+            .unwrap_or_else(|| "default".to_string());
+        let token = auth.get_valid_access_token_for(db, &account_id).await?;
         let payload = serde_json::json!({
             "status": if completed { "completed" } else { "needsAction" }
         });
@@ -271,7 +324,10 @@ pub async fn delete_task(
     task_id: &str,
 ) -> Result<(), String> {
     if task_list_id != "local" {
-        let token = auth.get_valid_access_token(db).await?;
+        let account_id = db
+            .get_task_list_account(task_list_id)?
+            .unwrap_or_else(|| "default".to_string());
+        let token = auth.get_valid_access_token_for(db, &account_id).await?;
         let resp = auth
             .http_client()
             .delete(format!("{TASKS_API_BASE}/lists/{task_list_id}/tasks/{task_id}"))

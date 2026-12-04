@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Calendar, LogIn, LogOut, RefreshCw, Upload, X } from "lucide-react";
+import { Calendar, LogIn, LogOut, Plus, RefreshCw, Upload, X } from "lucide-react";
 import {
   AuthStatus,
   CalendarInfo,
@@ -25,6 +25,7 @@ interface SettingsDrawerProps {
   onGoogleSignIn: () => Promise<void>;
   onCancelGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
+  onSignOutAccount: (accountId: string) => Promise<void>;
   onSyncNow: () => Promise<void>;
   onToggleCalendar: (calendarId: string, selected: boolean) => Promise<void>;
   onNotify: (message: string, kind?: "info" | "error" | "success") => void;
@@ -46,6 +47,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onGoogleSignIn,
   onCancelGoogleSignIn,
   onGoogleSignOut,
+  onSignOutAccount,
   onToggleCalendar,
   onNotify,
   onClose,
@@ -139,6 +141,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     }
   };
 
+  const handleSignOutAccount = async (accountId: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await onSignOutAccount(accountId);
+    } catch (err) {
+      setAuthError(String(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   return (
     <div
       className="absolute inset-0 z-50 flex justify-end rounded-2xl overflow-hidden bg-black/40 backdrop-blur-xs"
@@ -186,7 +200,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <p className="text-[11px] text-white/45 mt-0.5">Offline local mode</p>
                   )}
                 </div>
-                {authStatus.signedIn && (
+                {authStatus.signedIn && authStatus.accounts.length > 1 && (
                   <button
                     type="button"
                     disabled={authBusy}
@@ -194,7 +208,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20"
                   >
                     <LogOut className="h-3 w-3" />
-                    Sign Out
+                    Sign Out All
                   </button>
                 )}
               </div>
@@ -274,28 +288,107 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   )}
                 </div>
               ) : (
-                calendars.length > 0 && (
-                  <div className="pt-1 border-t border-white/10 space-y-1 max-h-48 overflow-y-auto">
-                    {calendars.map((cal) => (
-                      <label
-                        key={cal.id}
-                        className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer"
+                <div className="space-y-2.5">
+                  <div className="space-y-1.5">
+                    {authStatus.accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5"
                       >
-                        <input
-                          type="checkbox"
-                          checked={cal.selected}
-                          onChange={(e) => onToggleCalendar(cal.id, e.target.checked)}
-                          className="accent-sky-400"
-                        />
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: cal.backgroundColor }}
-                        />
-                        <span className="truncate text-[11px] text-white/85">{cal.summary}</span>
-                      </label>
+                        <span className="truncate text-[11px] font-medium text-white/85">
+                          {acc.email}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleSignOutAccount(acc.id)}
+                          className="shrink-0 text-[11px] font-medium text-rose-300/90 hover:text-rose-200 disabled:opacity-50"
+                          title={`Sign out ${acc.email}`}
+                        >
+                          Sign Out
+                        </button>
+                      </div>
                     ))}
                   </div>
-                )
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={handleConnect}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium text-white/85 hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <Plus className="h-3 w-3" />
+                      {authBusy ? "Waiting for browser..." : "Add Google Account"}
+                    </button>
+                    {authBusy && (
+                      <button
+                        type="button"
+                        onClick={handleCancelSignIn}
+                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-white/80 hover:bg-white/10"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+
+                  {calendars.length > 0 && (
+                    <div className="pt-1.5 border-t border-white/10 space-y-2 max-h-48 overflow-y-auto">
+                      {authStatus.accounts.length > 1
+                        ? authStatus.accounts.map((acc) => {
+                            const accCals = calendars.filter((c) => c.accountId === acc.id);
+                            if (accCals.length === 0) return null;
+                            return (
+                              <div key={acc.id} className="space-y-1">
+                                <p className="px-1.5 text-[10px] font-semibold text-white/45 truncate">
+                                  {acc.email}
+                                </p>
+                                {accCals.map((cal) => (
+                                  <label
+                                    key={cal.id}
+                                    className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={cal.selected}
+                                      onChange={(e) => onToggleCalendar(cal.id, e.target.checked)}
+                                      className="accent-sky-400"
+                                    />
+                                    <span
+                                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                      style={{ backgroundColor: cal.backgroundColor }}
+                                    />
+                                    <span className="truncate text-[11px] text-white/85">
+                                      {cal.summary}
+                                    </span>
+                                  </label>
+                                ))}
+                              </div>
+                            );
+                          })
+                        : calendars.map((cal) => (
+                            <label
+                              key={cal.id}
+                              className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={cal.selected}
+                                onChange={(e) => onToggleCalendar(cal.id, e.target.checked)}
+                                className="accent-sky-400"
+                              />
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: cal.backgroundColor }}
+                              />
+                              <span className="truncate text-[11px] text-white/85">
+                                {cal.summary}
+                              </span>
+                            </label>
+                          ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               {authError && <p className="text-[11px] text-rose-400 leading-snug">{authError}</p>}

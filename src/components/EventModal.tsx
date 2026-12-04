@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { Trash2, X } from "lucide-react";
-import { CalendarEvent, CalendarInfo, EventInput } from "../types/calendar";
+import { AccountInfo, CalendarEvent, CalendarInfo, EventInput } from "../types/calendar";
 
 interface EventModalProps {
   initialDate: string;
   existingEvent?: CalendarEvent | null;
   calendars: CalendarInfo[];
+  accounts?: AccountInfo[];
   onSave: (input: EventInput, existing?: CalendarEvent | null) => Promise<void>;
   onDelete?: (event: CalendarEvent) => Promise<void>;
   onClose: () => void;
@@ -23,6 +24,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   initialDate,
   existingEvent,
   calendars,
+  accounts = [],
   onSave,
   onDelete,
   onClose,
@@ -122,12 +124,19 @@ export const EventModal: React.FC<EventModalProps> = ({
             >
               {calendars
                 .filter((c) => c.selected)
-                .map((cal) => (
-                  <option key={cal.id} value={cal.id}>
-                    {cal.summary}
-                    {cal.primaryCal ? " (Primary)" : ""}
-                  </option>
-                ))}
+                .map((cal) => {
+                  const accEmail =
+                    accounts.length > 1
+                      ? accounts.find((a) => a.id === cal.accountId)?.email
+                      : undefined;
+                  return (
+                    <option key={cal.id} value={cal.id}>
+                      {accEmail ? `${accEmail} — ` : ""}
+                      {cal.summary}
+                      {cal.primaryCal ? " (Primary)" : ""}
+                    </option>
+                  );
+                })}
               <option value="local">Local Only (Offline)</option>
             </select>
           )}

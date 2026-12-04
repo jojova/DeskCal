@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { CheckCircle2, Circle, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import { TaskInput, TaskItem, TaskListInfo } from "../types/calendar";
+import { AccountInfo, TaskInput, TaskItem, TaskListInfo } from "../types/calendar";
 import { toIsoDate } from "../utils/calendar";
 
 interface TasksDrawerProps {
   tasks: TaskItem[];
   taskLists: TaskListInfo[];
+  accounts?: AccountInfo[];
   signedIn: boolean;
   syncError: string | null;
   syncing: boolean;
@@ -19,6 +20,7 @@ interface TasksDrawerProps {
 export const TasksDrawer: React.FC<TasksDrawerProps> = ({
   tasks,
   taskLists,
+  accounts = [],
   signedIn,
   syncError,
   syncing,
@@ -141,11 +143,17 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
                 onChange={(e) => setSelectedListId(e.target.value)}
                 className="flex-1 min-w-0 rounded-md border border-white/15 bg-slate-800 px-2 py-1 text-[11px] text-white/85 outline-none focus:border-sky-400"
               >
-                {taskLists.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title}
-                  </option>
-                ))}
+                {taskLists.map((l) => {
+                  const accEmail =
+                    accounts.length > 1
+                      ? accounts.find((a) => a.id === l.accountId)?.email
+                      : undefined;
+                  return (
+                    <option key={l.id} value={l.id}>
+                      {accEmail ? `${l.title} (${accEmail})` : l.title}
+                    </option>
+                  );
+                })}
               </select>
             )}
           </div>

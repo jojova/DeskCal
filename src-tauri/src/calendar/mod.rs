@@ -86,11 +86,12 @@ struct GoogleEventPayload {
     end: GoogleEventTime,
 }
 
-pub async fn fetch_calendar_list(
+pub async fn fetch_calendar_list_for_account(
     auth: &AuthManager,
     db: &Database,
+    account_id: &str,
 ) -> Result<Vec<CalendarInfo>, String> {
-    let token = auth.get_valid_access_token(db).await?;
+    let token = auth.get_valid_access_token_for(db, account_id).await?;
     let mut all_calendars: Vec<CalendarInfo> = Vec::new();
     let mut page_token: Option<String> = None;
 
@@ -123,6 +124,7 @@ pub async fn fetch_calendar_list(
             for item in items {
                 all_calendars.push(CalendarInfo {
                     id: item.id,
+                    account_id: account_id.to_string(),
                     summary: item
                         .summary_override
                         .or(item.summary)
@@ -144,7 +146,45 @@ pub async fn fetch_calendar_list(
         }
     }
 
-    db.upsert_calendars(&all_calendars)?;
+    Ok(all_calendars)
+}
+
+pub async fn fetch_calendar_list(
+    auth: &AuthManager,
+    db: &Database,
+) -> Result<Vec<CalendarInfo>, String> {
+    let accounts = auth.list_effective_accounts(db)?;
+    if accounts.is_empty() {
+        return Err("Not signed in to any Google account.".to_string());
+    }
+
+    let mut combined: Vec<CalendarInfo> = Vec::new();
+    let mut first_error: Option<String> = None;
+    let mut any_ok = false;
+
+    for acc in accounts {
+        match fetch_calendar_list_for_account(auth, db, &acc.id).await {
+            Ok(cals) => {
+                any_ok = true;
+                combined.extend(cals);
+            }
+            Err(err) => {
+                eprintln!(
+                    "Warning: failed fetching calendar list for '{}': {err}",
+                    acc.email
+                );
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+            }
+        }
+    }
+
+    if !any_ok {
+        return Err(first_error.unwrap_or_else(|| "Failed to fetch calendar list.".to_string()));
+    }
+
+    db.upsert_calendars(&combined)?;
     db.list_calendars()
 }
 
@@ -153,7 +193,6 @@ pub async fn sync_all_calendars(
     db: &Database,
 ) -> Result<SyncSummary, String> {
     let calendars = fetch_calendar_list(auth, db).await?;
-    let token = auth.get_valid_access_token(db).await?;
 
     let mut synced_calendars = 0usize;
     let mut updated_events = 0usize;
@@ -161,6 +200,16 @@ pub async fn sync_all_calendars(
     let mut first_error: Option<String> = None;
 
     for cal in calendars.into_iter().filter(|c| c.selected) {
+        let token = match auth.get_valid_access_token_for(db, &cal.account_id).await {
+            Ok(t) => t,
+            Err(err) => {
+                eprintln!("Warning: failed getting token for '{}': {err}", cal.summary);
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+                continue;
+            }
+        };
         match run_events_sync(auth, db, &token, &cal).await {
             Ok(up) => {
                 synced_calendars += 1;
@@ -295,7 +344,10 @@ pub async fn create_event(
         return Ok(ev);
     }
 
-    let token = auth.get_valid_access_token(db).await?;
+    let account_id = db
+        .get_calendar_account(&input.calendar_id)?
+        .unwrap_or_else(|| "default".to_string());
+    let token = auth.get_valid_access_token_for(db, &account_id).await?;
     let payload = build_google_payload(&input)?;
     let encoded_cal_id =
         url::form_urlencoded::byte_serialize(input.calendar_id.as_bytes()).collect::<String>();
@@ -352,7 +404,10 @@ pub async fn update_event(
         return Ok(ev);
     }
 
-    let token = auth.get_valid_access_token(db).await?;
+    let account_id = db
+        .get_calendar_account(&input.calendar_id)?
+        .unwrap_or_else(|| "default".to_string());
+    let token = auth.get_valid_access_token_for(db, &account_id).await?;
     let payload = build_google_payload(&input)?;
     let encoded_cal_id =
         url::form_urlencoded::byte_serialize(input.calendar_id.as_bytes()).collect::<String>();
@@ -398,7 +453,10 @@ pub async fn delete_event(
         return db.delete_event(calendar_id, event_id);
     }
 
-    let token = auth.get_valid_access_token(db).await?;
+    let account_id = db
+        .get_calendar_account(calendar_id)?
+        .unwrap_or_else(|| "default".to_string());
+    let token = auth.get_valid_access_token_for(db, &account_id).await?;
     let encoded_cal_id =
         url::form_urlencoded::byte_serialize(calendar_id.as_bytes()).collect::<String>();
     let encoded_ev_id =

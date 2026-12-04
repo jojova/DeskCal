@@ -5,8 +5,17 @@ use std::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AccountInfo {
+    pub id: String,
+    pub email: String,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CalendarInfo {
     pub id: String,
+    pub account_id: String,
     pub summary: String,
     pub background_color: String,
     pub primary_cal: bool,
@@ -36,6 +45,7 @@ pub struct CachedEvent {
 #[serde(rename_all = "camelCase")]
 pub struct TaskListInfo {
     pub id: String,
+    pub account_id: String,
     pub title: String,
     pub selected: bool,
 }
@@ -68,8 +78,14 @@ impl Database {
         conn.execute_batch(
             "
             PRAGMA journal_mode = WAL;
+            CREATE TABLE IF NOT EXISTS google_accounts (
+                id TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                name TEXT
+            );
             CREATE TABLE IF NOT EXISTS calendars (
                 id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL DEFAULT 'default',
                 summary TEXT NOT NULL,
                 background_color TEXT NOT NULL,
                 primary_cal INTEGER NOT NULL DEFAULT 0,
@@ -94,6 +110,7 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_events_date ON events(date);
             CREATE TABLE IF NOT EXISTS task_lists (
                 id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL DEFAULT 'default',
                 title TEXT NOT NULL,
                 selected INTEGER NOT NULL DEFAULT 1
             );
@@ -115,6 +132,15 @@ impl Database {
             ",
         )
         .map_err(|e| format!("Failed to initialize SQLite schema: {e}"))?;
+
+        let _ = conn.execute(
+            "ALTER TABLE calendars ADD COLUMN account_id TEXT NOT NULL DEFAULT 'default'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE task_lists ADD COLUMN account_id TEXT NOT NULL DEFAULT 'default'",
+            [],
+        );
 
         Ok(Self {
             conn: Mutex::new(conn),
@@ -154,8 +180,8 @@ impl Database {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, summary, background_color, primary_cal, selected, sync_token
-                 FROM calendars ORDER BY primary_cal DESC, summary ASC",
+                "SELECT id, account_id, summary, background_color, primary_cal, selected, sync_token
+                 FROM calendars ORDER BY account_id ASC, primary_cal DESC, summary ASC",
             )
             .map_err(|e| format!("Failed to prepare calendar query: {e}"))?;
 
@@ -163,11 +189,12 @@ impl Database {
             .query_map([], |row| {
                 Ok(CalendarInfo {
                     id: row.get(0)?,
-                    summary: row.get(1)?,
-                    background_color: row.get(2)?,
-                    primary_cal: row.get::<_, i32>(3)? != 0,
-                    selected: row.get::<_, i32>(4)? != 0,
-                    sync_token: row.get(5)?,
+                    account_id: row.get(1)?,
+                    summary: row.get(2)?,
+                    background_color: row.get(3)?,
+                    primary_cal: row.get::<_, i32>(4)? != 0,
+                    selected: row.get::<_, i32>(5)? != 0,
+                    sync_token: row.get(6)?,
                 })
             })
             .map_err(|e| format!("Failed to query calendars: {e}"))?;
@@ -184,14 +211,16 @@ impl Database {
 
         for cal in calendars {
             tx.execute(
-                "INSERT INTO calendars (id, summary, background_color, primary_cal, selected, sync_token)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO calendars (id, account_id, summary, background_color, primary_cal, selected, sync_token)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT(id) DO UPDATE SET
+                   account_id = excluded.account_id,
                    summary = excluded.summary,
                    background_color = excluded.background_color,
                    primary_cal = excluded.primary_cal",
                 params![
                     cal.id,
+                    cal.account_id,
                     cal.summary,
                     cal.background_color,
                     if cal.primary_cal { 1 } else { 0 },
@@ -205,6 +234,17 @@ impl Database {
         tx.commit()
             .map_err(|e| format!("Failed to commit calendars: {e}"))?;
         Ok(())
+    }
+
+    pub fn get_calendar_account(&self, calendar_id: &str) -> Result<Option<String>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.query_row(
+            "SELECT account_id FROM calendars WHERE id = ?1",
+            params![calendar_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("Failed to lookup calendar account: {e}"))
     }
 
     pub fn set_calendar_selected(&self, calendar_id: &str, selected: bool) -> Result<(), String> {
@@ -314,23 +354,87 @@ impl Database {
             "DELETE FROM events WHERE calendar_id != 'local';
              DELETE FROM calendars;
              DELETE FROM tasks WHERE task_list_id != 'local';
-             DELETE FROM task_lists;",
+             DELETE FROM task_lists;
+             DELETE FROM google_accounts;",
         )
         .map_err(|e| format!("Failed to clear Google data: {e}"))?;
+        Ok(())
+    }
+
+    pub fn list_accounts(&self) -> Result<Vec<AccountInfo>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT id, email, name FROM google_accounts ORDER BY email ASC")
+            .map_err(|e| format!("Failed to prepare accounts query: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(AccountInfo {
+                    id: row.get(0)?,
+                    email: row.get(1)?,
+                    name: row.get(2)?,
+                })
+            })
+            .map_err(|e| format!("Failed to query accounts: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Failed to collect accounts: {e}"))
+    }
+
+    pub fn upsert_account(&self, acc: &AccountInfo) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO google_accounts (id, email, name)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET
+               email = excluded.email,
+               name = excluded.name",
+            params![acc.id, acc.email, acc.name],
+        )
+        .map_err(|e| format!("Failed to upsert account '{}': {e}", acc.email))?;
+        Ok(())
+    }
+
+    pub fn delete_account(&self, account_id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM events WHERE calendar_id IN (SELECT id FROM calendars WHERE account_id = ?1)",
+            params![account_id],
+        )
+        .map_err(|e| format!("Failed to delete account events: {e}"))?;
+        conn.execute(
+            "DELETE FROM calendars WHERE account_id = ?1",
+            params![account_id],
+        )
+        .map_err(|e| format!("Failed to delete account calendars: {e}"))?;
+        conn.execute(
+            "DELETE FROM tasks WHERE task_list_id IN (SELECT id FROM task_lists WHERE account_id = ?1)",
+            params![account_id],
+        )
+        .map_err(|e| format!("Failed to delete account tasks: {e}"))?;
+        conn.execute(
+            "DELETE FROM task_lists WHERE account_id = ?1",
+            params![account_id],
+        )
+        .map_err(|e| format!("Failed to delete account task lists: {e}"))?;
+        conn.execute(
+            "DELETE FROM google_accounts WHERE id = ?1",
+            params![account_id],
+        )
+        .map_err(|e| format!("Failed to delete account: {e}"))?;
         Ok(())
     }
 
     pub fn list_task_lists(&self) -> Result<Vec<TaskListInfo>, String> {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         let mut stmt = conn
-            .prepare("SELECT id, title, selected FROM task_lists ORDER BY title ASC")
+            .prepare("SELECT id, account_id, title, selected FROM task_lists ORDER BY account_id ASC, title ASC")
             .map_err(|e| format!("Failed to prepare task_lists query: {e}"))?;
         let rows = stmt
             .query_map([], |row| {
                 Ok(TaskListInfo {
                     id: row.get(0)?,
-                    title: row.get(1)?,
-                    selected: row.get::<_, i32>(2)? != 0,
+                    account_id: row.get(1)?,
+                    title: row.get(2)?,
+                    selected: row.get::<_, i32>(3)? != 0,
                 })
             })
             .map_err(|e| format!("Failed to query task_lists: {e}"))?;
@@ -343,15 +447,28 @@ impl Database {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         for l in lists {
             tx.execute(
-                "INSERT INTO task_lists (id, title, selected)
-                 VALUES (?1, ?2, ?3)
-                 ON CONFLICT(id) DO UPDATE SET title = excluded.title",
-                params![l.id, l.title, if l.selected { 1 } else { 0 }],
+                "INSERT INTO task_lists (id, account_id, title, selected)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET
+                   account_id = excluded.account_id,
+                   title = excluded.title",
+                params![l.id, l.account_id, l.title, if l.selected { 1 } else { 0 }],
             )
             .map_err(|e| format!("Failed to upsert task list '{}': {e}", l.id))?;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    pub fn get_task_list_account(&self, task_list_id: &str) -> Result<Option<String>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.query_row(
+            "SELECT account_id FROM task_lists WHERE id = ?1",
+            params![task_list_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("Failed to lookup task list account: {e}"))
     }
 
     pub fn list_tasks(&self) -> Result<Vec<CachedTask>, String> {

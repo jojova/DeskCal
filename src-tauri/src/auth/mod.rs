@@ -1,9 +1,10 @@
-use crate::db::Database;
+use crate::db::{AccountInfo, Database};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use keyring::Entry;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -15,8 +16,8 @@ const KEYRING_REFRESH_USER: &str = "google_refresh_token";
 const KEYRING_SECRET_USER: &str = "google_client_secret";
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const GOOGLE_SCOPES: &str =
-    "https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks";
+const GOOGLE_USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
+const GOOGLE_SCOPES: &str = "openid email profile https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +26,7 @@ pub struct AuthStatus {
     pub has_client_id: bool,
     pub has_built_in_oauth: bool,
     pub client_id: Option<String>,
+    pub accounts: Vec<AccountInfo>,
 }
 
 struct CachedAccessToken {
@@ -33,7 +35,7 @@ struct CachedAccessToken {
 }
 
 pub struct AuthManager {
-    access_token: Mutex<Option<CachedAccessToken>>,
+    access_tokens: Mutex<HashMap<String, CachedAccessToken>>,
     cancel_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     http: reqwest::Client,
 }
@@ -51,10 +53,16 @@ struct TokenErrorResponse {
     error_description: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct UserInfoResponse {
+    email: Option<String>,
+    name: Option<String>,
+}
+
 impl AuthManager {
     pub fn new() -> Self {
         Self {
-            access_token: Mutex::new(None),
+            access_tokens: Mutex::new(HashMap::new()),
             cancel_tx: Mutex::new(None),
             http: reqwest::Client::new(),
         }
@@ -72,6 +80,18 @@ impl AuthManager {
         &self.http
     }
 
+    pub fn list_effective_accounts(&self, db: &Database) -> Result<Vec<AccountInfo>, String> {
+        let accounts = db.list_accounts()?;
+        if accounts.is_empty() && get_keyring_secret(KEYRING_REFRESH_USER)?.is_some() {
+            return Ok(vec![AccountInfo {
+                id: "default".to_string(),
+                email: "Primary Google Account".to_string(),
+                name: None,
+            }]);
+        }
+        Ok(accounts)
+    }
+
     pub fn get_status(&self, db: &Database) -> Result<AuthStatus, String> {
         let custom_id = db
             .get_config("google_client_id")?
@@ -79,13 +99,15 @@ impl AuthManager {
         let built_in_id = built_in_client_id();
         let has_built_in_oauth = built_in_id.is_some();
         let has_client_id = custom_id.is_some() || has_built_in_oauth;
-        let signed_in = get_keyring_secret(KEYRING_REFRESH_USER)?.is_some();
+        let accounts = self.list_effective_accounts(db)?;
+        let signed_in = !accounts.is_empty();
 
         Ok(AuthStatus {
             signed_in,
             has_client_id,
             has_built_in_oauth,
             client_id: custom_id,
+            accounts,
         })
     }
 
@@ -113,12 +135,27 @@ impl AuthManager {
     }
 
     pub fn sign_out(&self, db: &Database) -> Result<(), String> {
+        for acc in self.list_effective_accounts(db)? {
+            let _ = delete_account_refresh_token(&acc.id);
+        }
         delete_keyring_secret(KEYRING_REFRESH_USER)?;
-        if let Ok(mut guard) = self.access_token.lock() {
-            *guard = None;
+        if let Ok(mut guard) = self.access_tokens.lock() {
+            guard.clear();
         }
         db.clear_google_data()?;
         db.delete_config("last_sync_at")?;
+        Ok(())
+    }
+
+    pub fn sign_out_account(&self, db: &Database, account_id: &str) -> Result<(), String> {
+        delete_account_refresh_token(account_id)?;
+        if let Ok(mut guard) = self.access_tokens.lock() {
+            guard.remove(account_id);
+        }
+        db.delete_account(account_id)?;
+        if self.list_effective_accounts(db)?.is_empty() {
+            db.delete_config("last_sync_at")?;
+        }
         Ok(())
     }
 
@@ -213,24 +250,71 @@ impl AuthManager {
             .await
             .map_err(|e| format!("Failed to parse token response: {e}"))?;
 
+        let userinfo = self.fetch_userinfo(&tokens.access_token).await;
+        let (account_id, email, name) = match userinfo {
+            Ok(info) => {
+                let email = info
+                    .email
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "default".to_string());
+                let id = email.to_lowercase();
+                let name = info.name.filter(|s| !s.trim().is_empty());
+                (id, email, name)
+            }
+            Err(_) => (
+                "default".to_string(),
+                "Primary Google Account".to_string(),
+                None,
+            ),
+        };
+
         if let Some(refresh_token) = tokens.refresh_token {
-            set_keyring_secret(KEYRING_REFRESH_USER, &refresh_token)?;
+            set_account_refresh_token(&account_id, &refresh_token)?;
         }
 
+        db.upsert_account(&AccountInfo {
+            id: account_id.clone(),
+            email,
+            name,
+        })?;
+
         let ttl = tokens.expires_in.unwrap_or(3600).saturating_sub(60);
-        if let Ok(mut guard) = self.access_token.lock() {
-            *guard = Some(CachedAccessToken {
-                token: tokens.access_token,
-                expires_at: Instant::now() + Duration::from_secs(ttl),
-            });
+        if let Ok(mut guard) = self.access_tokens.lock() {
+            guard.insert(
+                account_id,
+                CachedAccessToken {
+                    token: tokens.access_token,
+                    expires_at: Instant::now() + Duration::from_secs(ttl),
+                },
+            );
         }
 
         Ok(())
     }
 
-    pub async fn get_valid_access_token(&self, db: &Database) -> Result<String, String> {
-        if let Ok(guard) = self.access_token.lock() {
-            if let Some(cached) = guard.as_ref() {
+    async fn fetch_userinfo(&self, access_token: &str) -> Result<UserInfoResponse, String> {
+        let resp = self
+            .http
+            .get(GOOGLE_USERINFO_URL)
+            .bearer_auth(access_token)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to fetch Google userinfo: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Userinfo request failed ({})", resp.status()));
+        }
+        resp.json::<UserInfoResponse>()
+            .await
+            .map_err(|e| format!("Failed to parse userinfo: {e}"))
+    }
+
+    pub async fn get_valid_access_token_for(
+        &self,
+        db: &Database,
+        account_id: &str,
+    ) -> Result<String, String> {
+        if let Ok(guard) = self.access_tokens.lock() {
+            if let Some(cached) = guard.get(account_id) {
                 if Instant::now() < cached.expires_at {
                     return Ok(cached.token.clone());
                 }
@@ -238,8 +322,8 @@ impl AuthManager {
         }
 
         let (client_id, client_secret) = resolve_oauth_credentials(db)?;
-        let refresh_token = get_keyring_secret(KEYRING_REFRESH_USER)?
-            .ok_or_else(|| "Not signed in to Google Calendar.".to_string())?;
+        let refresh_token = get_account_refresh_token(account_id)?
+            .ok_or_else(|| format!("Not signed in to Google account ({account_id})."))?;
 
         let mut form = vec![
             ("client_id", client_id.as_str()),
@@ -270,15 +354,44 @@ impl AuthManager {
             .map_err(|e| format!("Failed to parse refresh token response: {e}"))?;
 
         let ttl = tokens.expires_in.unwrap_or(3600).saturating_sub(60);
-        if let Ok(mut guard) = self.access_token.lock() {
-            *guard = Some(CachedAccessToken {
-                token: tokens.access_token.clone(),
-                expires_at: Instant::now() + Duration::from_secs(ttl),
-            });
+        if let Ok(mut guard) = self.access_tokens.lock() {
+            guard.insert(
+                account_id.to_string(),
+                CachedAccessToken {
+                    token: tokens.access_token.clone(),
+                    expires_at: Instant::now() + Duration::from_secs(ttl),
+                },
+            );
         }
 
         Ok(tokens.access_token)
     }
+}
+
+fn account_keyring_key(account_id: &str) -> String {
+    format!("{KEYRING_REFRESH_USER}::{account_id}")
+}
+
+fn get_account_refresh_token(account_id: &str) -> Result<Option<String>, String> {
+    if let Some(tok) = get_keyring_secret(&account_keyring_key(account_id))? {
+        return Ok(Some(tok));
+    }
+    if account_id == "default" {
+        return get_keyring_secret(KEYRING_REFRESH_USER);
+    }
+    Ok(None)
+}
+
+fn set_account_refresh_token(account_id: &str, token: &str) -> Result<(), String> {
+    set_keyring_secret(&account_keyring_key(account_id), token)
+}
+
+fn delete_account_refresh_token(account_id: &str) -> Result<(), String> {
+    delete_keyring_secret(&account_keyring_key(account_id))?;
+    if account_id == "default" {
+        delete_keyring_secret(KEYRING_REFRESH_USER)?;
+    }
+    Ok(())
 }
 
 async fn accept_oauth_callback(

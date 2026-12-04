@@ -24,8 +24,15 @@ export interface EventInput {
   color?: string;
 }
 
+export interface AccountInfo {
+  id: string;
+  email: string;
+  name?: string | null;
+}
+
 export interface CalendarInfo {
   id: string;
+  accountId: string;
   summary: string;
   backgroundColor: string;
   primaryCal: boolean;
@@ -34,6 +41,7 @@ export interface CalendarInfo {
 
 export interface TaskListInfo {
   id: string;
+  accountId: string;
   title: string;
   selected: boolean;
 }
@@ -60,6 +68,7 @@ export interface AuthStatus {
   hasClientId: boolean;
   hasBuiltInOAuth: boolean;
   clientId?: string | null;
+  accounts: AccountInfo[];
 }
 
 export interface SyncSummary {

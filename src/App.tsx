@@ -111,6 +111,7 @@ function MainCalendar() {
     signedIn: false,
     hasClientId: false,
     hasBuiltInOAuth: false,
+    accounts: [],
   });
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -1155,6 +1156,7 @@ function MainCalendar() {
           <TasksDrawer
             tasks={tasks}
             taskLists={taskLists}
+            accounts={authStatus.accounts}
             signedIn={authStatus.signedIn}
             syncError={tasksError}
             syncing={syncing}
@@ -1204,6 +1206,11 @@ function MainCalendar() {
               await refreshData();
               showToast("Signed out of Google Calendar.", "info");
             }}
+            onSignOutAccount={async (accountId) => {
+              await invoke("sign_out_account", { accountId });
+              await refreshData();
+              showToast("Signed out of Google account.", "info");
+            }}
             onNotify={showToast}
             onSyncNow={handleSyncNow}
             onToggleCalendar={async (calendarId, selected) => {
@@ -1220,6 +1227,7 @@ function MainCalendar() {
           initialDate={modalDate}
           existingEvent={editingEvent}
           calendars={calendars}
+          accounts={authStatus.accounts}
           onSave={handleSaveEvent}
           onDelete={handleDeleteEvent}
           onClose={() => {

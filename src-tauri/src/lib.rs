@@ -339,6 +339,18 @@ fn sign_out_google(
 }
 
 #[tauri::command]
+fn sign_out_account(
+    app: AppHandle,
+    auth: tauri::State<'_, AuthManager>,
+    db: tauri::State<'_, Database>,
+    account_id: String,
+) -> Result<(), String> {
+    auth.sign_out_account(&db, &account_id)?;
+    let _ = app.emit("events-updated", ());
+    Ok(())
+}
+
+#[tauri::command]
 fn list_calendars(db: tauri::State<'_, Database>) -> Result<Vec<CalendarInfo>, String> {
     db.list_calendars()
 }
@@ -663,6 +675,7 @@ pub fn run() {
             start_google_signin,
             cancel_google_signin,
             sign_out_google,
+            sign_out_account,
             list_calendars,
             set_calendar_selected,
             list_events,
