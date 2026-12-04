@@ -607,10 +607,8 @@ function MainCalendar() {
   return (
     <div className="relative h-screen w-screen flex flex-col box-border">
       <div
-        className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border p-3 @[680px]:p-5 backdrop-blur-md transition-colors ${
-          isLight
-            ? "border-sky-300/65 text-white"
-            : "border-sky-500/60 text-slate-900"
+        className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border border-sky-400/90 p-3 @[680px]:p-5 backdrop-blur-md transition-colors ${
+          isLight ? "text-white" : "text-slate-900"
         }`}
         style={{
           backgroundColor: isLight
