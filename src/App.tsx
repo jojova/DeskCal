@@ -120,6 +120,7 @@ function MainCalendar() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [dragInset, setDragInset] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const lockBtnRef = useRef<HTMLButtonElement>(null);
   const [modalDate, setModalDate] = useState<string | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -515,6 +516,7 @@ function MainCalendar() {
     let ipcInFlight = false;
     let pendingSync = false;
     let latestMargins = { ...startMargins };
+    let latestHwndMargins = { ...startMargins };
 
     const flushMargins = () => {
       if (ipcInFlight) {
@@ -523,7 +525,7 @@ function MainCalendar() {
       }
       ipcInFlight = true;
       pendingSync = false;
-      const { left, right, top, bottom } = latestMargins;
+      const { left, right, top, bottom } = latestHwndMargins;
       invoke("set_window_margins", { left, right, top, bottom })
         .catch(() => {})
         .finally(() => {
@@ -570,7 +572,37 @@ function MainCalendar() {
         latestMargins.bottom !== bottom
       ) {
         latestMargins = { left, right, top, bottom };
-        flushMargins();
+        if (mode === "move") {
+          latestHwndMargins = { left, right, top, bottom };
+          flushMargins();
+        } else {
+          // Never shrink the native HWND mid-drag (avoids DirectComposition clipping/flicker);
+          // only expand HWND when dragging outward, and preview inward resize via CSS inset.
+          const hwndLeft = Math.min(latestHwndMargins.left, left);
+          const hwndRight = Math.min(latestHwndMargins.right, right);
+          const hwndTop = Math.min(latestHwndMargins.top, top);
+          const hwndBottom = Math.min(latestHwndMargins.bottom, bottom);
+          if (
+            hwndLeft !== latestHwndMargins.left ||
+            hwndRight !== latestHwndMargins.right ||
+            hwndTop !== latestHwndMargins.top ||
+            hwndBottom !== latestHwndMargins.bottom
+          ) {
+            latestHwndMargins = {
+              left: hwndLeft,
+              right: hwndRight,
+              top: hwndTop,
+              bottom: hwndBottom,
+            };
+            flushMargins();
+          }
+          setDragInset({
+            left: Math.max(0, (left - hwndLeft) / dpr),
+            right: Math.max(0, (right - hwndRight) / dpr),
+            top: Math.max(0, (top - hwndTop) / dpr),
+            bottom: Math.max(0, (bottom - hwndBottom) / dpr),
+          });
+        }
       }
     };
 
@@ -590,6 +622,7 @@ function MainCalendar() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      setDragInset({ left: 0, right: 0, top: 0, bottom: 0 });
       setSettings((prev) => ({
         ...prev,
         leftMargin: latestMargins.left,
@@ -605,7 +638,15 @@ function MainCalendar() {
   };
 
   return (
-    <div className="relative h-screen w-screen flex flex-col box-border p-[2px]">
+    <div
+      className="relative h-screen w-screen flex flex-col box-border"
+      style={{
+        paddingLeft: `${2 + dragInset.left}px`,
+        paddingRight: `${2 + dragInset.right}px`,
+        paddingTop: `${2 + dragInset.top}px`,
+        paddingBottom: `${2 + dragInset.bottom}px`,
+      }}
+    >
       <div
         className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border border-sky-400/90 p-3 @[680px]:p-5 backdrop-blur-md transition-colors ${
           isLight ? "text-white" : "text-slate-900"
