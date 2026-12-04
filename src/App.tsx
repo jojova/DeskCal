@@ -474,9 +474,10 @@ function MainCalendar() {
       return;
     }
 
-    const duration = 240;
+    const duration = 260;
     const t0 = performance.now();
     let ipcInFlight = false;
+    let hwndMargins = { ...start };
 
     const step = (nowMs: number) => {
       const progress = Math.min(1, (nowMs - t0) / duration);
@@ -485,18 +486,38 @@ function MainCalendar() {
       const right = Math.round(start.right + (target.right - start.right) * eased);
       const top = Math.round(start.top + (target.top - start.top) * eased);
       const bottom = Math.round(start.bottom + (target.bottom - start.bottom) * eased);
+      const dpr = window.devicePixelRatio || 1;
 
       if (progress < 1) {
-        if (!ipcInFlight) {
+        // Expand HWND outward when needed, and preview inward shrinkage via CSS dragInset
+        const hwndLeft = Math.min(hwndMargins.left, left);
+        const hwndRight = Math.min(hwndMargins.right, right);
+        const hwndTop = Math.min(hwndMargins.top, top);
+        const hwndBottom = Math.min(hwndMargins.bottom, bottom);
+        if (
+          !ipcInFlight &&
+          (hwndLeft !== hwndMargins.left ||
+            hwndRight !== hwndMargins.right ||
+            hwndTop !== hwndMargins.top ||
+            hwndBottom !== hwndMargins.bottom)
+        ) {
+          hwndMargins = { left: hwndLeft, right: hwndRight, top: hwndTop, bottom: hwndBottom };
           ipcInFlight = true;
-          invoke("set_window_margins", { left, right, top, bottom })
+          invoke("set_window_margins", hwndMargins)
             .catch(() => {})
             .finally(() => {
               ipcInFlight = false;
             });
         }
+        setDragInset({
+          left: Math.max(0, (left - hwndMargins.left) / dpr),
+          right: Math.max(0, (right - hwndMargins.right) / dpr),
+          top: Math.max(0, (top - hwndMargins.top) / dpr),
+          bottom: Math.max(0, (bottom - hwndMargins.bottom) / dpr),
+        });
         requestAnimationFrame(step);
       } else {
+        setDragInset({ left: 0, right: 0, top: 0, bottom: 0 });
         setSettings((prev) => ({
           ...prev,
           leftMargin: target.left,
