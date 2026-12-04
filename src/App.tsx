@@ -571,7 +571,7 @@ function MainCalendar() {
   type DragMode = "move" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
 
   const startWindowDrag = (mode: DragMode, e: React.PointerEvent) => {
-    if (!status.editMode || settingsOpen || modalDate || editingEvent || e.button !== 0) return;
+    if (!status.editMode || modalDate || editingEvent || e.button !== 0) return;
     if (mode === "move" && (e.target as HTMLElement).closest("button, a, input, select")) {
       return;
     }
