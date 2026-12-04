@@ -37,7 +37,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   authStatus,
   calendars,
   lastSyncAt,
-  syncing,
   onUpdate,
   onSelectMonitor,
   onReattach,
@@ -45,7 +44,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onGoogleSignIn,
   onCancelGoogleSignIn,
   onGoogleSignOut,
-  onSyncNow,
   onToggleCalendar,
   onNotify,
   onClose,
@@ -146,10 +144,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-88 flex-col border-l border-white/15 bg-slate-900/95 p-4 text-white shadow-2xl overflow-y-auto"
+        className="flex h-full w-full max-w-[340px] flex-col border-l border-white/15 bg-slate-900/95 p-4 text-white shadow-2xl overflow-y-auto"
       >
-        <div className="flex items-center justify-between mb-3.5">
-          <h2 className="text-sm font-semibold tracking-wide">DeskCal Settings</h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-semibold tracking-wide">Settings</h2>
           <button
             type="button"
             onClick={onClose}
@@ -159,134 +157,122 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </button>
         </div>
 
-        <div className="space-y-3.5 text-xs">
-          {/* Google Calendar Integration */}
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white/90">
-                <Calendar className="h-3.5 w-3.5 text-sky-400" />
-                Google Calendar
-              </span>
-              <span
-                className={`text-[11px] font-semibold ${
-                  authStatus.signedIn ? "text-emerald-400" : "text-white/55"
-                }`}
-              >
-                {authStatus.signedIn ? "Connected" : "Local Mode (Offline)"}
-              </span>
-            </div>
-
-            {!authStatus.signedIn ? (
-              <div className="space-y-2.5">
-                {authStatus.hasClientId && (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={handleConnect}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      {authBusy ? "Waiting for browser..." : "Sign in with Google"}
-                    </button>
-                    {authBusy && (
-                      <button
-                        type="button"
-                        onClick={handleCancelSignIn}
-                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white/80 hover:bg-white/10"
-                      >
-                        Cancel
-                      </button>
-                    )}
+        <div className="space-y-5 text-xs">
+          {/* Account */}
+          <section className="space-y-2.5">
+            <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
+              Account
+            </h3>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 font-semibold text-white/90">
+                    <Calendar className="h-3.5 w-3.5 text-sky-400" />
+                    Google Calendar
                   </div>
-                )}
-
-                <p className="text-[11px] text-white/50 leading-relaxed">
-                  Optional: events already save locally offline without signing in.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCustomOAuth((v) => !v)}
-                  className="text-[11px] font-medium text-sky-300/80 hover:text-sky-300"
-                >
-                  {showCustomOAuth ? "Hide Custom OAuth" : "Use Custom OAuth Client ID"}
-                </button>
-
-                {showCustomOAuth && (
-                  <div className="space-y-2 pt-1">
-                    <input
-                      type="text"
-                      placeholder="Google OAuth Client ID"
-                      value={clientId}
-                      onChange={(e) => setClientId(e.target.value)}
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
-                    />
-                    <input
-                      type="password"
-                      placeholder="Client Secret (optional / from JSON)"
-                      value={clientSecret}
-                      onChange={(e) => setClientSecret(e.target.value)}
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
-                    />
-
-                    <div className="flex gap-2">
-                      <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10">
-                        <Upload className="h-3 w-3" />
-                        Import JSON
-                        <input
-                          type="file"
-                          accept=".json,application/json"
-                          onChange={handleImportJson}
-                          className="hidden"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        disabled={authBusy || !clientId.trim()}
-                        onClick={handleConnect}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
-                      >
-                        <LogIn className="h-3 w-3" />
-                        {authBusy ? "Waiting..." : "Save & Sign In"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {lastSyncAt && (
-                  <p className="text-[11px] text-white/55">
-                    Last synced: {new Date(lastSyncAt).toLocaleTimeString()}
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={() => onSyncNow().catch((e) => setAuthError(String(e)))}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} />
-                    {syncing ? "Syncing..." : "Sync Now"}
-                  </button>
+                  {authStatus.signedIn ? (
+                    <p className="text-[11px] text-white/50 mt-0.5">
+                      {lastSyncAt
+                        ? `Synced at ${new Date(lastSyncAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}`
+                        : "Connected"}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-white/45 mt-0.5">Offline local mode</p>
+                  )}
+                </div>
+                {authStatus.signedIn && (
                   <button
                     type="button"
                     disabled={authBusy}
                     onClick={handleSignOut}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20"
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20"
                   >
                     <LogOut className="h-3 w-3" />
                     Sign Out
                   </button>
-                </div>
+                )}
+              </div>
 
-                {calendars.length > 0 && (
-                  <div className="pt-1 space-y-1.5 max-h-36 overflow-y-auto">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">
-                      Visible Calendars
-                    </p>
+              {!authStatus.signedIn ? (
+                <div className="space-y-2.5">
+                  {authStatus.hasClientId && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={handleConnect}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        {authBusy ? "Waiting for browser..." : "Sign in with Google"}
+                      </button>
+                      {authBusy && (
+                        <button
+                          type="button"
+                          onClick={handleCancelSignIn}
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white/80 hover:bg-white/10"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomOAuth((v) => !v)}
+                    className="text-[11px] font-medium text-sky-300/80 hover:text-sky-300"
+                  >
+                    {showCustomOAuth ? "Hide Custom OAuth" : "Use Custom OAuth Client ID"}
+                  </button>
+
+                  {showCustomOAuth && (
+                    <div className="space-y-2 pt-1">
+                      <input
+                        type="text"
+                        placeholder="Google OAuth Client ID"
+                        value={clientId}
+                        onChange={(e) => setClientId(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                      />
+                      <input
+                        type="password"
+                        placeholder="Client Secret (optional / from JSON)"
+                        value={clientSecret}
+                        onChange={(e) => setClientSecret(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-white placeholder-white/40 outline-none focus:border-sky-400"
+                      />
+
+                      <div className="flex gap-2">
+                        <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-medium hover:bg-white/10">
+                          <Upload className="h-3 w-3" />
+                          Import JSON
+                          <input
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={handleImportJson}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={authBusy || !clientId.trim()}
+                          onClick={handleConnect}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-400 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
+                        >
+                          <LogIn className="h-3 w-3" />
+                          {authBusy ? "Waiting..." : "Save & Sign In"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                calendars.length > 0 && (
+                  <div className="pt-1 border-t border-white/10 space-y-1 max-h-48 overflow-y-auto">
                     {calendars.map((cal) => (
                       <label
                         key={cal.id}
@@ -306,75 +292,25 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       </label>
                     ))}
                   </div>
-                )}
-              </div>
-            )}
+                )
+              )}
 
-            {authError && <p className="text-[11px] text-rose-400 leading-snug">{authError}</p>}
-          </div>
-
-          {/* Desktop Attachment Status */}
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-white/60">Wallpaper Layer</span>
-              <span
-                className={`font-semibold ${
-                  status.attached ? "text-emerald-400" : "text-amber-400"
-                }`}
-              >
-                {status.attached ? "Attached (WorkerW)" : "Fallback Mode"}
-              </span>
+              {authError && <p className="text-[11px] text-rose-400 leading-snug">{authError}</p>}
             </div>
-            {status.message && (
-              <p className="text-[11px] text-amber-300/90 leading-relaxed">{status.message}</p>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onReattach}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium hover:bg-white/10"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Re-attach
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdate({
-                    leftMargin: 210,
-                    rightMargin: 28,
-                    topMargin: 24,
-                    bottomMargin: 24,
-                  })
-                }
-                className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
-                title="Drag header to move, edges to resize — click to reset default position"
-              >
-                Reset Layout
-              </button>
-            </div>
-            <label className="flex items-center justify-between pt-1 cursor-pointer">
-              <span className="text-white/75">Launch at Windows Startup</span>
-              <input
-                type="checkbox"
-                checked={launchAtStartup}
-                disabled={startupBusy}
-                onChange={(e) => handleToggleStartup(e.target.checked)}
-                className="h-4 w-4 accent-sky-400"
-              />
-            </label>
-          </div>
+          </section>
 
           {/* Appearance */}
-          <div className="space-y-2">
-            <h3 className="font-semibold text-white/80 uppercase tracking-wider text-[10px]">
+          <section className="space-y-3">
+            <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
               Appearance
             </h3>
 
-            <div className="space-y-1">
-              <div className="flex justify-between text-white/75">
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-white/80">
                 <span>Backdrop Opacity</span>
-                <span className="font-mono">{Math.round(settings.panelOpacity * 100)}%</span>
+                <span className="font-mono text-white/60">
+                  {Math.round(settings.panelOpacity * 100)}%
+                </span>
               </div>
               <input
                 type="range"
@@ -387,28 +323,33 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-white/75">Text Contrast</span>
+            <div className="flex items-center justify-between">
+              <span className="text-white/80">Theme</span>
               <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
-                {(["light", "dark"] as const).map((theme) => (
+                {(
+                  [
+                    ["light", "Dark"],
+                    ["dark", "Light"],
+                  ] as const
+                ).map(([textTheme, label]) => (
                   <button
-                    key={theme}
+                    key={textTheme}
                     type="button"
-                    onClick={() => onUpdate({ textTheme: theme })}
-                    className={`rounded-md px-2.5 py-1 capitalize ${
-                      settings.textTheme === theme
+                    onClick={() => onUpdate({ textTheme })}
+                    className={`rounded-md px-2.5 py-1 ${
+                      settings.textTheme === textTheme
                         ? "bg-sky-400 text-slate-950 font-semibold"
                         : "text-white/70 hover:text-white"
                     }`}
                   >
-                    {theme}
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-white/75">Week Starts On</span>
+            <div className="flex items-center justify-between">
+              <span className="text-white/80">Week Starts On</span>
               <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
                 <button
                   type="button"
@@ -434,27 +375,82 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Display / Monitor */}
-          {monitors.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="font-semibold text-white/80 uppercase tracking-wider text-[10px]">
-                Target Monitor
-              </h3>
-              <select
-                value={status.activeMonitor}
-                onChange={(e) => onSelectMonitor(Number(e.target.value))}
-                className="w-full rounded-lg border border-white/15 bg-slate-800 px-3 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+          {/* System */}
+          <section className="space-y-3">
+            <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
+              System
+            </h3>
+
+            <div className="flex items-center justify-between">
+              <span className="text-white/80">Launch at Startup</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={launchAtStartup}
+                disabled={startupBusy}
+                onClick={() => handleToggleStartup(!launchAtStartup)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                  launchAtStartup ? "bg-sky-400" : "bg-white/20"
+                }`}
               >
-                {monitors.map((m) => (
-                  <option key={m.index} value={m.index}>
-                    {m.name} ({m.width}×{m.height}){m.isPrimary ? " — Primary" : ""}
-                  </option>
-                ))}
-              </select>
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                    launchAtStartup ? "translate-x-[18px]" : "translate-x-[3px]"
+                  }`}
+                />
+              </button>
             </div>
-          )}
+
+            {monitors.length > 1 && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-white/80 shrink-0">Display</span>
+                <select
+                  value={status.activeMonitor}
+                  onChange={(e) => onSelectMonitor(Number(e.target.value))}
+                  className="w-full max-w-[190px] rounded-lg border border-white/15 bg-slate-800 px-2.5 py-1 text-xs text-white outline-none focus:border-sky-400"
+                >
+                  {monitors.map((m, idx) => (
+                    <option key={m.index} value={m.index}>
+                      Display {idx + 1} ({m.width}×{m.height}){m.isPrimary ? " · Primary" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdate({
+                  leftMargin: 210,
+                  rightMargin: 28,
+                  topMargin: 24,
+                  bottomMargin: 24,
+                })
+              }
+              className="inline-flex w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+            >
+              Reset Window Position
+            </button>
+
+            {!status.attached && (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2.5 space-y-2">
+                <p className="text-[11px] text-amber-200 leading-relaxed">
+                  {status.message ?? "Desktop wallpaper attachment is in fallback mode."}
+                </p>
+                <button
+                  type="button"
+                  onClick={onReattach}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-400/15 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-400/25"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Re-attach to Desktop
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>
