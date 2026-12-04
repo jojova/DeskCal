@@ -139,7 +139,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
+      className="fixed inset-[2px] z-50 flex justify-end rounded-2xl overflow-hidden bg-black/40 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -157,7 +157,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </button>
         </div>
 
-        <div className="space-y-5 text-xs">
+        <div className="flex flex-1 flex-col justify-between gap-4 text-xs">
+          <div className="space-y-4">
           {/* Account */}
           <section className="space-y-2.5">
             <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
@@ -300,157 +301,164 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </section>
 
           {/* Appearance */}
-          <section className="space-y-3">
+          <section className="space-y-2">
             <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
               Appearance
             </h3>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-white/80">
-                <span>Backdrop Opacity</span>
-                <span className="font-mono text-white/60">
-                  {Math.round(settings.panelOpacity * 100)}%
-                </span>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-white/80">
+                  <span>Backdrop Opacity</span>
+                  <span className="font-mono text-white/60">
+                    {Math.round(settings.panelOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={0.75}
+                  step={0.05}
+                  value={settings.panelOpacity}
+                  onChange={(e) => onUpdate({ panelOpacity: Number(e.target.value) })}
+                  className="w-full accent-sky-400"
+                />
               </div>
-              <input
-                type="range"
-                min={0.05}
-                max={0.75}
-                step={0.05}
-                value={settings.panelOpacity}
-                onChange={(e) => onUpdate({ panelOpacity: Number(e.target.value) })}
-                className="w-full accent-sky-400"
-              />
-            </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-white/80">Theme</span>
-              <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
-                {(
-                  [
-                    ["light", "Dark"],
-                    ["dark", "Light"],
-                  ] as const
-                ).map(([textTheme, label]) => (
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Theme</span>
+                <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
+                  {(
+                    [
+                      ["light", "Dark"],
+                      ["dark", "Light"],
+                    ] as const
+                  ).map(([textTheme, label]) => (
+                    <button
+                      key={textTheme}
+                      type="button"
+                      onClick={() => onUpdate({ textTheme })}
+                      className={`rounded-md px-2.5 py-1 ${
+                        settings.textTheme === textTheme
+                          ? "bg-sky-400 text-slate-950 font-semibold"
+                          : "text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Week Starts On</span>
+                <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
                   <button
-                    key={textTheme}
                     type="button"
-                    onClick={() => onUpdate({ textTheme })}
+                    onClick={() => onUpdate({ firstDayOfWeek: 1 })}
                     className={`rounded-md px-2.5 py-1 ${
-                      settings.textTheme === textTheme
+                      settings.firstDayOfWeek === 1
                         ? "bg-sky-400 text-slate-950 font-semibold"
                         : "text-white/70 hover:text-white"
                     }`}
                   >
-                    {label}
+                    Mon
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-white/80">Week Starts On</span>
-              <div className="inline-flex rounded-lg border border-white/15 p-0.5 bg-white/5">
-                <button
-                  type="button"
-                  onClick={() => onUpdate({ firstDayOfWeek: 1 })}
-                  className={`rounded-md px-2.5 py-1 ${
-                    settings.firstDayOfWeek === 1
-                      ? "bg-sky-400 text-slate-950 font-semibold"
-                      : "text-white/70 hover:text-white"
-                  }`}
-                >
-                  Mon
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdate({ firstDayOfWeek: 0 })}
-                  className={`rounded-md px-2.5 py-1 ${
-                    settings.firstDayOfWeek === 0
-                      ? "bg-sky-400 text-slate-950 font-semibold"
-                      : "text-white/70 hover:text-white"
-                  }`}
-                >
-                  Sun
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdate({ firstDayOfWeek: 0 })}
+                    className={`rounded-md px-2.5 py-1 ${
+                      settings.firstDayOfWeek === 0
+                        ? "bg-sky-400 text-slate-950 font-semibold"
+                        : "text-white/70 hover:text-white"
+                    }`}
+                  >
+                    Sun
+                  </button>
+                </div>
               </div>
             </div>
           </section>
 
           {/* System */}
-          <section className="space-y-3">
+          <section className="space-y-2">
             <h3 className="font-semibold text-white/50 uppercase tracking-wider text-[10px]">
               System
             </h3>
-
-            <div className="flex items-center justify-between">
-              <span className="text-white/80">Launch at Startup</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={launchAtStartup}
-                disabled={startupBusy}
-                onClick={() => handleToggleStartup(!launchAtStartup)}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-                  launchAtStartup ? "bg-sky-400" : "bg-white/20"
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                    launchAtStartup ? "translate-x-[18px]" : "translate-x-[3px]"
-                  }`}
-                />
-              </button>
-            </div>
-
-            {monitors.length > 1 && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-white/80 shrink-0">Display</span>
-                <select
-                  value={status.activeMonitor}
-                  onChange={(e) => onSelectMonitor(Number(e.target.value))}
-                  className="w-full max-w-[190px] rounded-lg border border-white/15 bg-slate-800 px-2.5 py-1 text-xs text-white outline-none focus:border-sky-400"
-                >
-                  {monitors.map((m, idx) => (
-                    <option key={m.index} value={m.index}>
-                      Display {idx + 1} ({m.width}×{m.height}){m.isPrimary ? " · Primary" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdate({
-                  leftMargin: 210,
-                  rightMargin: 28,
-                  topMargin: 24,
-                  bottomMargin: 24,
-                })
-              }
-              className="inline-flex w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
-            >
-              Reset Window Position
-            </button>
-
-            {!status.attached && (
-              <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2.5 space-y-2">
-                <p className="text-[11px] text-amber-200 leading-relaxed">
-                  {status.message ?? "Desktop wallpaper attachment is in fallback mode."}
-                </p>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Launch at Startup</span>
                 <button
                   type="button"
-                  onClick={onReattach}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-400/15 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-400/25"
+                  role="switch"
+                  aria-checked={launchAtStartup}
+                  disabled={startupBusy}
+                  onClick={() => handleToggleStartup(!launchAtStartup)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                    launchAtStartup ? "bg-sky-400" : "bg-white/20"
+                  }`}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Re-attach to Desktop
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      launchAtStartup ? "translate-x-[18px]" : "translate-x-[3px]"
+                    }`}
+                  />
                 </button>
               </div>
-            )}
+
+              {monitors.length > 1 && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-white/80 shrink-0">Display</span>
+                  <select
+                    value={status.activeMonitor}
+                    onChange={(e) => onSelectMonitor(Number(e.target.value))}
+                    className="w-full max-w-[190px] rounded-lg border border-white/15 bg-slate-800 px-2.5 py-1 text-xs text-white outline-none focus:border-sky-400"
+                  >
+                    {monitors.map((m, idx) => (
+                      <option key={m.index} value={m.index}>
+                        Display {idx + 1} ({m.width}×{m.height}){m.isPrimary ? " · Primary" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    leftMargin: 210,
+                    rightMargin: 28,
+                    topMargin: 24,
+                    bottomMargin: 24,
+                  })
+                }
+                className="inline-flex w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
+              >
+                Reset Window Position
+              </button>
+
+              {!status.attached && (
+                <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2.5 space-y-2">
+                  <p className="text-[11px] text-amber-200 leading-relaxed">
+                    {status.message ?? "Desktop wallpaper attachment is in fallback mode."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onReattach}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-400/15 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-400/25"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Re-attach to Desktop
+                  </button>
+                </div>
+              )}
+            </div>
           </section>
+          </div>
+
+          <p className="pt-2 text-center text-[11px] text-white/35">
+            Drag header to move · Drag edges to resize · Ctrl+Alt+C to lock
+          </p>
         </div>
       </div>
     </div>
