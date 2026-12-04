@@ -32,6 +32,26 @@ pub struct CachedEvent {
     pub updated_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskListInfo {
+    pub id: String,
+    pub title: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedTask {
+    pub id: String,
+    pub task_list_id: String,
+    pub title: String,
+    pub notes: Option<String>,
+    pub due_date: Option<String>,
+    pub completed: bool,
+    pub updated_at: Option<String>,
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
 }
@@ -72,6 +92,22 @@ impl Database {
                 PRIMARY KEY (id, calendar_id)
             );
             CREATE INDEX IF NOT EXISTS idx_events_date ON events(date);
+            CREATE TABLE IF NOT EXISTS task_lists (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                selected INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS tasks (
+                id TEXT NOT NULL,
+                task_list_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                notes TEXT,
+                due_date TEXT,
+                completed INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT,
+                PRIMARY KEY (id, task_list_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_date);
             CREATE TABLE IF NOT EXISTS app_config (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -276,9 +312,133 @@ impl Database {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         conn.execute_batch(
             "DELETE FROM events WHERE calendar_id != 'local';
-             DELETE FROM calendars;",
+             DELETE FROM calendars;
+             DELETE FROM tasks WHERE task_list_id != 'local';
+             DELETE FROM task_lists;",
         )
         .map_err(|e| format!("Failed to clear Google data: {e}"))?;
+        Ok(())
+    }
+
+    pub fn list_task_lists(&self) -> Result<Vec<TaskListInfo>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT id, title, selected FROM task_lists ORDER BY title ASC")
+            .map_err(|e| format!("Failed to prepare task_lists query: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(TaskListInfo {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    selected: row.get::<_, i32>(2)? != 0,
+                })
+            })
+            .map_err(|e| format!("Failed to query task_lists: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Failed to collect task_lists: {e}"))
+    }
+
+    pub fn upsert_task_lists(&self, lists: &[TaskListInfo]) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for l in lists {
+            tx.execute(
+                "INSERT INTO task_lists (id, title, selected)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(id) DO UPDATE SET title = excluded.title",
+                params![l.id, l.title, if l.selected { 1 } else { 0 }],
+            )
+            .map_err(|e| format!("Failed to upsert task list '{}': {e}", l.id))?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn list_tasks(&self) -> Result<Vec<CachedTask>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.id, t.task_list_id, t.title, t.notes, t.due_date, t.completed, t.updated_at
+                 FROM tasks t
+                 LEFT JOIN task_lists l ON t.task_list_id = l.id
+                 WHERE t.task_list_id = 'local' OR COALESCE(l.selected, 1) = 1
+                 ORDER BY t.completed ASC, COALESCE(t.due_date, '9999-99-99') ASC, t.title ASC",
+            )
+            .map_err(|e| format!("Failed to prepare tasks query: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(CachedTask {
+                    id: row.get(0)?,
+                    task_list_id: row.get(1)?,
+                    title: row.get(2)?,
+                    notes: row.get(3)?,
+                    due_date: row.get(4)?,
+                    completed: row.get::<_, i32>(5)? != 0,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| format!("Failed to query tasks: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Failed to collect tasks: {e}"))
+    }
+
+    pub fn upsert_task(&self, task: &CachedTask) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO tasks (id, task_list_id, title, notes, due_date, completed, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id, task_list_id) DO UPDATE SET
+               title = excluded.title,
+               notes = excluded.notes,
+               due_date = excluded.due_date,
+               completed = excluded.completed,
+               updated_at = excluded.updated_at",
+            params![
+                task.id,
+                task.task_list_id,
+                task.title,
+                task.notes,
+                task.due_date,
+                if task.completed { 1 } else { 0 },
+                task.updated_at,
+            ],
+        )
+        .map_err(|e| format!("Failed to upsert task '{}': {e}", task.id))?;
+        Ok(())
+    }
+
+    pub fn set_task_completed(
+        &self,
+        task_list_id: &str,
+        task_id: &str,
+        completed: bool,
+    ) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "UPDATE tasks SET completed = ?1 WHERE id = ?2 AND task_list_id = ?3",
+            params![if completed { 1 } else { 0 }, task_id, task_list_id],
+        )
+        .map_err(|e| format!("Failed to update task '{}': {e}", task_id))?;
+        Ok(())
+    }
+
+    pub fn delete_task(&self, task_list_id: &str, task_id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM tasks WHERE id = ?1 AND task_list_id = ?2",
+            params![task_id, task_list_id],
+        )
+        .map_err(|e| format!("Failed to delete task '{}': {e}", task_id))?;
+        Ok(())
+    }
+
+    pub fn clear_task_list_tasks(&self, task_list_id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM tasks WHERE task_list_id = ?1",
+            params![task_list_id],
+        )
+        .map_err(|e| format!("Failed to clear tasks for '{task_list_id}': {e}"))?;
         Ok(())
     }
 }

@@ -1,11 +1,13 @@
 mod auth;
 mod calendar;
 mod db;
+mod tasks;
 mod win32;
 
 use auth::{AuthManager, AuthStatus};
 use calendar::{EventInput, SyncSummary};
-use db::{CachedEvent, CalendarInfo, Database};
+use db::{CachedEvent, CachedTask, CalendarInfo, Database, TaskListInfo};
+use tasks::TaskInput;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{
@@ -315,6 +317,7 @@ async fn start_google_signin(
     .await?;
 
     let summary = calendar::sync_all_calendars(&auth, &db).await?;
+    let _ = tasks::sync_all_tasks(&auth, &db).await;
     let _ = app.emit("events-updated", ());
     Ok(summary)
 }
@@ -369,6 +372,7 @@ async fn sync_now(
     db: tauri::State<'_, Database>,
 ) -> Result<SyncSummary, String> {
     let summary = calendar::sync_all_calendars(&auth, &db).await?;
+    let _ = tasks::sync_all_tasks(&auth, &db).await;
     let _ = app.emit("events-updated", ());
     Ok(summary)
 }
@@ -407,6 +411,66 @@ async fn delete_calendar_event(
     event_id: String,
 ) -> Result<(), String> {
     calendar::delete_event(&auth, &db, &calendar_id, &event_id).await?;
+    let _ = app.emit("events-updated", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn list_task_lists(db: tauri::State<'_, Database>) -> Result<Vec<TaskListInfo>, String> {
+    db.list_task_lists()
+}
+
+#[tauri::command]
+fn list_tasks(db: tauri::State<'_, Database>) -> Result<Vec<CachedTask>, String> {
+    db.list_tasks()
+}
+
+#[tauri::command]
+async fn sync_tasks(
+    app: AppHandle,
+    auth: tauri::State<'_, AuthManager>,
+    db: tauri::State<'_, Database>,
+) -> Result<tasks::TaskSyncSummary, String> {
+    let summary = tasks::sync_all_tasks(&auth, &db).await?;
+    let _ = app.emit("events-updated", ());
+    Ok(summary)
+}
+
+#[tauri::command]
+async fn create_task(
+    app: AppHandle,
+    auth: tauri::State<'_, AuthManager>,
+    db: tauri::State<'_, Database>,
+    input: TaskInput,
+) -> Result<CachedTask, String> {
+    let task = tasks::create_task(&auth, &db, input).await?;
+    let _ = app.emit("events-updated", ());
+    Ok(task)
+}
+
+#[tauri::command]
+async fn toggle_task(
+    app: AppHandle,
+    auth: tauri::State<'_, AuthManager>,
+    db: tauri::State<'_, Database>,
+    task_list_id: String,
+    task_id: String,
+    completed: bool,
+) -> Result<(), String> {
+    tasks::toggle_task(&auth, &db, &task_list_id, &task_id, completed).await?;
+    let _ = app.emit("events-updated", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_task(
+    app: AppHandle,
+    auth: tauri::State<'_, AuthManager>,
+    db: tauri::State<'_, Database>,
+    task_list_id: String,
+    task_id: String,
+) -> Result<(), String> {
+    tasks::delete_task(&auth, &db, &task_list_id, &task_id).await?;
     let _ = app.emit("events-updated", ());
     Ok(())
 }
@@ -560,9 +624,12 @@ pub fn run() {
                     let auth = bg_app.state::<AuthManager>();
                     let db = bg_app.state::<Database>();
                     if let Ok(status) = auth.get_status(&db) {
-                        if status.signed_in && calendar::sync_all_calendars(&auth, &db).await.is_ok()
-                        {
-                            let _ = bg_app.emit("events-updated", ());
+                        if status.signed_in {
+                            let cal_ok = calendar::sync_all_calendars(&auth, &db).await.is_ok();
+                            let tasks_ok = tasks::sync_all_tasks(&auth, &db).await.is_ok();
+                            if cal_ok || tasks_ok {
+                                let _ = bg_app.emit("events-updated", ());
+                            }
                         }
                     }
                 }
@@ -604,6 +671,12 @@ pub fn run() {
             create_calendar_event,
             update_calendar_event,
             delete_calendar_event,
+            list_task_lists,
+            list_tasks,
+            sync_tasks,
+            create_task,
+            toggle_task,
+            delete_task,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DeskCal")

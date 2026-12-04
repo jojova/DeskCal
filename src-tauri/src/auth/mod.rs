@@ -15,7 +15,8 @@ const KEYRING_REFRESH_USER: &str = "google_refresh_token";
 const KEYRING_SECRET_USER: &str = "google_client_secret";
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+const GOOGLE_SCOPES: &str =
+    "https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -146,7 +147,7 @@ impl AuthManager {
             .append_pair("client_id", &client_id)
             .append_pair("redirect_uri", &redirect_uri)
             .append_pair("response_type", "code")
-            .append_pair("scope", CALENDAR_SCOPE)
+            .append_pair("scope", GOOGLE_SCOPES)
             .append_pair("code_challenge", &code_challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("access_type", "offline")

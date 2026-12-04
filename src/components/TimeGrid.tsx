@@ -1,10 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarEvent } from "../types/calendar";
+import { CheckCircle2, Circle } from "lucide-react";
+import { CalendarEvent, TaskItem } from "../types/calendar";
 import { DayCell, parseMinutes } from "../utils/calendar";
 
 interface TimeGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
+  tasksByDate?: Record<string, TaskItem[]>;
   now: Date;
   hourHeight?: number;
   scrollNonce?: number;
@@ -12,6 +14,7 @@ interface TimeGridProps {
   textTheme: "light" | "dark";
   onSelectDay: (isoDate: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
+  onToggleTask?: (task: TaskItem) => void;
 }
 
 const DEFAULT_HOUR_HEIGHT = 48;
@@ -91,6 +94,7 @@ function layoutDayEvents(events: CalendarEvent[]): PositionedEvent[] {
 export const TimeGrid: React.FC<TimeGridProps> = ({
   cells,
   eventsByDate,
+  tasksByDate = {},
   now,
   hourHeight = DEFAULT_HOUR_HEIGHT,
   scrollNonce = 0,
@@ -98,6 +102,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   textTheme,
   onSelectDay,
   onSelectEvent,
+  onToggleTask,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const prevScrollNonceRef = useRef(scrollNonce);
@@ -138,8 +143,13 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   }, [cells.length, cells[0]?.isoDate, scrollNonce, hourHeight]);
 
   const hasAllDay = useMemo(
-    () => cells.some((c) => (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay)),
-    [cells, eventsByDate]
+    () =>
+      cells.some(
+        (c) =>
+          (eventsByDate[c.isoDate] ?? []).some((ev) => ev.allDay) ||
+          (tasksByDate[c.isoDate] ?? []).length > 0
+      ),
+    [cells, eventsByDate, tasksByDate]
   );
 
   const todayVisible = cells.some((c) => c.isToday);
@@ -229,6 +239,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           >
             {cells.map((cell, idx) => {
               const allDayEvents = (eventsByDate[cell.isoDate] ?? []).filter((ev) => ev.allDay);
+              const dayTasks = tasksByDate[cell.isoDate] ?? [];
               return (
                 <div
                   key={cell.isoDate}
@@ -254,6 +265,30 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                         style={{ backgroundColor: ev.color }}
                       />
                       <span className="truncate">{ev.title}</span>
+                    </button>
+                  ))}
+                  {dayTasks.map((task) => (
+                    <button
+                      key={`task-${task.taskListId}-${task.id}`}
+                      type="button"
+                      onClick={() => {
+                        if (editMode && onToggleTask) onToggleTask(task);
+                      }}
+                      className={`flex w-full items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition-colors ${
+                        task.completed ? "opacity-55 line-through" : ""
+                      } ${
+                        isLight
+                          ? "bg-sky-950/55 text-sky-100 hover:bg-sky-950/80"
+                          : "bg-sky-100/85 text-slate-900 hover:bg-sky-100"
+                      }`}
+                      title={task.completed ? "Mark task incomplete" : "Mark task complete"}
+                    >
+                      {task.completed ? (
+                        <CheckCircle2 className="h-3 w-3 shrink-0 text-sky-400" />
+                      ) : (
+                        <Circle className="h-3 w-3 shrink-0 text-sky-400" />
+                      )}
+                      <span className="truncate">{task.title}</span>
                     </button>
                   ))}
                 </div>

@@ -32,6 +32,29 @@ export interface CalendarInfo {
   selected: boolean;
 }
 
+export interface TaskListInfo {
+  id: string;
+  title: string;
+  selected: boolean;
+}
+
+export interface TaskItem {
+  id: string;
+  taskListId: string;
+  title: string;
+  notes?: string | null;
+  dueDate?: string | null;
+  completed: boolean;
+  updatedAt?: string | null;
+}
+
+export interface TaskInput {
+  taskListId: string;
+  title: string;
+  notes?: string;
+  dueDate?: string;
+}
+
 export interface AuthStatus {
   signedIn: boolean;
   hasClientId: boolean;

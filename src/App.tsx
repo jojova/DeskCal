@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +20,7 @@ import { DateJumpPopover } from "./components/DateJumpPopover";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
+import { TasksDrawer } from "./components/TasksDrawer";
 import { TimeGrid } from "./components/TimeGrid";
 import {
   AuthStatus,
@@ -28,6 +30,9 @@ import {
   DeskCalSettings,
   EventInput,
   MonitorInfo,
+  TaskInput,
+  TaskItem,
+  TaskListInfo,
   WallpaperStatus,
 } from "./types/calendar";
 import {
@@ -119,6 +124,10 @@ function MainCalendar() {
   });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [taskLists, setTaskLists] = useState<TaskListInfo[]>([]);
+  const [tasksError, setTasksError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dragInset, setDragInset] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const lockBtnRef = useRef<HTMLButtonElement>(null);
@@ -144,16 +153,20 @@ function MainCalendar() {
 
   const refreshData = useCallback(async () => {
     try {
-      const [evList, calList, auth, syncTime] = await Promise.all([
+      const [evList, calList, auth, syncTime, tList, tlList] = await Promise.all([
         invoke<CalendarEvent[]>("list_events"),
         invoke<CalendarInfo[]>("list_calendars"),
         invoke<AuthStatus>("get_auth_status"),
         invoke<string | null>("get_last_sync"),
+        invoke<TaskItem[]>("list_tasks"),
+        invoke<TaskListInfo[]>("list_task_lists"),
       ]);
       setEvents(evList);
       setCalendars(calList);
       setAuthStatus(auth);
       setLastSyncAt(syncTime);
+      setTasks(tList);
+      setTaskLists(tlList);
     } catch {
       // Ignore outside Tauri runtime
     }
@@ -225,6 +238,7 @@ function MainCalendar() {
       setStatus(event.payload);
       if (!event.payload.editMode) {
         setSettingsOpen(false);
+        setTasksOpen(false);
         setPickerOpen(false);
         setModalDate(null);
         setEditingEvent(null);
@@ -250,6 +264,8 @@ function MainCalendar() {
           setEditingEvent(null);
         } else if (settingsOpen) {
           setSettingsOpen(false);
+        } else if (tasksOpen) {
+          setTasksOpen(false);
         } else if (pickerOpen) {
           setPickerOpen(false);
         } else {
@@ -365,6 +381,7 @@ function MainCalendar() {
     modalDate,
     editingEvent,
     settingsOpen,
+    tasksOpen,
     pickerOpen,
   ]);
 
@@ -579,10 +596,67 @@ function MainCalendar() {
     setEditingEvent(null);
   };
 
+  const tasksByDate = useMemo(() => {
+    const map: Record<string, TaskItem[]> = {};
+    for (const t of tasks) {
+      if (t.dueDate) {
+        if (!map[t.dueDate]) map[t.dueDate] = [];
+        map[t.dueDate].push(t);
+      }
+    }
+    return map;
+  }, [tasks]);
+
+  const pendingTaskCount = useMemo(
+    () => tasks.filter((t) => !t.completed).length,
+    [tasks]
+  );
+
+  const handleSyncTasks = async () => {
+    setSyncing(true);
+    try {
+      await invoke("sync_tasks");
+      setTasksError(null);
+      await refreshData();
+    } catch (err) {
+      setTasksError(String(err));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleCreateTask = async (input: TaskInput) => {
+    await invoke("create_task", { input });
+    await refreshData();
+  };
+
+  const handleToggleTask = async (task: TaskItem) => {
+    await invoke("toggle_task", {
+      taskListId: task.taskListId,
+      taskId: task.id,
+      completed: !task.completed,
+    });
+    await refreshData();
+  };
+
+  const handleDeleteTask = async (task: TaskItem) => {
+    await invoke("delete_task", {
+      taskListId: task.taskListId,
+      taskId: task.id,
+    });
+    await refreshData();
+  };
+
   const handleSyncNow = async () => {
     setSyncing(true);
     try {
       await invoke("sync_now");
+      try {
+        await invoke("sync_tasks");
+        setTasksError(null);
+      } catch (err) {
+        setTasksError(String(err));
+      }
       await refreshData();
     } finally {
       setSyncing(false);
@@ -936,7 +1010,33 @@ function MainCalendar() {
 
                   <button
                     type="button"
-                    onClick={() => setSettingsOpen(true)}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      setTasksOpen((v) => !v);
+                    }}
+                    className={`relative rounded-lg p-1.5 transition-colors ${
+                      tasksOpen
+                        ? "bg-sky-400/20 text-sky-300"
+                        : isLight
+                        ? "hover:bg-white/10"
+                        : "hover:bg-slate-900/10"
+                    }`}
+                    title="Tasks"
+                  >
+                    <CheckSquare className="h-4 w-4" />
+                    {pendingTaskCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-400 px-1 text-[9px] font-bold text-slate-950">
+                        {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTasksOpen(false);
+                      setSettingsOpen(true);
+                    }}
                     className={`rounded-lg p-1.5 transition-colors ${
                       isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                     }`}
@@ -996,6 +1096,7 @@ function MainCalendar() {
             <TimeGrid
               cells={cells}
               eventsByDate={eventsByDate}
+              tasksByDate={tasksByDate}
               now={now}
               hourHeight={settings.hourHeight ?? 48}
               scrollNonce={scrollNonce}
@@ -1008,6 +1109,9 @@ function MainCalendar() {
               onSelectEvent={(ev) => {
                 setEditingEvent(ev);
                 setModalDate(ev.date);
+              }}
+              onToggleTask={(task) => {
+                handleToggleTask(task).catch(() => {});
               }}
             />
           )}
@@ -1046,6 +1150,21 @@ function MainCalendar() {
             </div>
           )}
         </div>
+
+        {tasksOpen && (
+          <TasksDrawer
+            tasks={tasks}
+            taskLists={taskLists}
+            signedIn={authStatus.signedIn}
+            syncError={tasksError}
+            syncing={syncing}
+            onCreateTask={handleCreateTask}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onSyncTasks={handleSyncTasks}
+            onClose={() => setTasksOpen(false)}
+          />
+        )}
 
         {settingsOpen && (
           <SettingsDrawer
