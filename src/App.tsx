@@ -890,6 +890,62 @@ function MainCalendar() {
                 onClose={() => setPickerOpen(false)}
               />
             )}
+
+            {/* Standalone Main Tab Switcher: Calendar | Tasks */}
+            {status.editMode && (
+              <div
+                className={`inline-flex shrink-0 rounded-xl border p-0.5 text-xs @[680px]:text-[13px] ${
+                  isLight
+                    ? "border-white/15 bg-white/5"
+                    : "border-slate-900/15 bg-slate-900/5"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("calendar")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    activeTab === "calendar"
+                      ? "bg-sky-400 text-slate-950 font-semibold shadow-xs"
+                      : isLight
+                      ? "text-white/70 hover:text-white"
+                      : "text-slate-900/70 hover:text-slate-950"
+                  }`}
+                  title="Calendar"
+                >
+                  <CalendarDays className="h-4 w-4" />
+                  <span className="hidden @[560px]:inline">Calendar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setActiveTab("tasks");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    activeTab === "tasks"
+                      ? "bg-sky-400 text-slate-950 font-semibold shadow-xs"
+                      : isLight
+                      ? "text-white/70 hover:text-white"
+                      : "text-slate-900/70 hover:text-slate-950"
+                  }`}
+                  title="Tasks"
+                >
+                  <CheckSquare className="h-4 w-4" />
+                  <span className="hidden @[560px]:inline">Tasks</span>
+                  {pendingTaskCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 text-[10px] font-bold leading-tight ${
+                        activeTab === "tasks"
+                          ? "bg-slate-950/20 text-slate-950"
+                          : "bg-sky-400/25 text-sky-300"
+                      }`}
+                    >
+                      {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
 
           {status.editMode && (
@@ -1030,60 +1086,6 @@ function MainCalendar() {
                     <Settings className="h-4 w-4" />
                   </button>
                 </div>
-              </div>
-
-              {/* Standalone Main Tab Switcher: Calendar | Tasks */}
-              <div
-                className={`inline-flex rounded-lg border p-0.5 text-xs ${
-                  isLight
-                    ? "border-white/15 bg-white/5"
-                    : "border-slate-900/15 bg-slate-900/5"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("calendar")}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium transition-colors ${
-                    activeTab === "calendar"
-                      ? "bg-sky-400 text-slate-950 font-semibold"
-                      : isLight
-                      ? "text-white/70 hover:text-white"
-                      : "text-slate-900/70 hover:text-slate-950"
-                  }`}
-                  title="Calendar"
-                >
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  <span className="hidden @[640px]:inline">Calendar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setActiveTab("tasks");
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium transition-colors ${
-                    activeTab === "tasks"
-                      ? "bg-sky-400 text-slate-950 font-semibold"
-                      : isLight
-                      ? "text-white/70 hover:text-white"
-                      : "text-slate-900/70 hover:text-slate-950"
-                  }`}
-                  title="Tasks"
-                >
-                  <CheckSquare className="h-3.5 w-3.5" />
-                  <span className="hidden @[640px]:inline">Tasks</span>
-                  {pendingTaskCount > 0 && (
-                    <span
-                      className={`rounded-full px-1 text-[9px] font-bold leading-tight ${
-                        activeTab === "tasks"
-                          ? "bg-slate-950/20 text-slate-950"
-                          : "bg-sky-400/25 text-sky-300"
-                      }`}
-                    >
-                      {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
-                    </span>
-                  )}
-                </button>
               </div>
 
               <button
