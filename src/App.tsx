@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -66,12 +66,52 @@ function loadSettings(): DeskCalSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
     const merged = { ...DEFAULT_SETTINGS, ...parsed };
-    if ((merged.viewMode as string) === "4weeks") {
-      merged.viewMode = "month";
+    if (
+      merged.viewMode !== "day" &&
+      merged.viewMode !== "week" &&
+      merged.viewMode !== "month"
+    ) {
+      merged.viewMode = "week";
     }
     return merged;
   } catch {
     return DEFAULT_SETTINGS;
+  }
+}
+
+class CalendarErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 rounded-2xl border border-rose-400/40 bg-slate-950/90 p-6 text-center text-white">
+          <p className="text-sm font-semibold text-rose-300">DeskCal encountered a display error</p>
+          <p className="max-w-md text-xs text-white/70">{this.state.error.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ error: null });
+              window.location.reload();
+            }}
+            className="rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-300"
+          >
+            Reload DeskCal
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
   }
 }
 
@@ -96,7 +136,11 @@ export default function App() {
     );
   }
 
-  return <MainCalendar />;
+  return (
+    <CalendarErrorBoundary>
+      <MainCalendar />
+    </CalendarErrorBoundary>
+  );
 }
 
 function MainCalendar() {
