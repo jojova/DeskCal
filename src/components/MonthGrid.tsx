@@ -1,11 +1,14 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { CalendarEvent } from "../types/calendar";
+import { AccountInfo, CalendarEvent, CalendarInfo } from "../types/calendar";
 import { DayCell, getWeekdayLabels, isEventCompleted } from "../utils/calendar";
+import { AccountAvatar } from "./AccountAvatar";
 
 interface MonthGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
+  calendars?: CalendarInfo[];
+  accounts?: AccountInfo[];
   now: Date;
   firstDayOfWeek: 0 | 1;
   editMode: boolean;
@@ -20,6 +23,8 @@ const MAX_VISIBLE_EVENTS = 3;
 export const MonthGrid: React.FC<MonthGridProps> = ({
   cells,
   eventsByDate,
+  calendars = [],
+  accounts = [],
   now,
   firstDayOfWeek,
   editMode,
@@ -33,6 +38,11 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
   const isLight = textTheme === "light";
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const lastWheelRef = useRef(0);
+  const showAccountAvatars = accounts.length > 1;
+  const calendarAccountById = useMemo(() => {
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
+    return new Map(calendars.map((c) => [c.id, accountById.get(c.accountId)]));
+  }, [calendars, accounts]);
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -168,7 +178,14 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                         {ev.startTime}
                       </span>
                     )}
-                    <span className="truncate font-medium">{ev.title}</span>
+                    <span className="truncate flex-1 font-medium">{ev.title}</span>
+                    {showAccountAvatars && calendarAccountById.get(ev.calendarId) && (
+                      <AccountAvatar
+                        account={calendarAccountById.get(ev.calendarId)}
+                        size="xs"
+                        className="opacity-85"
+                      />
+                    )}
                   </button>
                   );
                 })}
@@ -235,7 +252,14 @@ export const MonthGrid: React.FC<MonthGridProps> = ({
                       {ev.startTime}
                     </span>
                   )}
-                  <span className="truncate font-medium">{ev.title}</span>
+                  <span className="truncate flex-1 font-medium">{ev.title}</span>
+                  {showAccountAvatars && calendarAccountById.get(ev.calendarId) && (
+                    <AccountAvatar
+                      account={calendarAccountById.get(ev.calendarId)}
+                      size="xs"
+                      className="opacity-85"
+                    />
+                  )}
                 </button>
               ))}
             </div>

@@ -1079,6 +1079,8 @@ function MainCalendar() {
             <MonthGrid
               cells={cells}
               eventsByDate={eventsByDate}
+              calendars={calendars}
+              accounts={authStatus.accounts}
               now={now}
               firstDayOfWeek={settings.firstDayOfWeek}
               editMode={status.editMode}
@@ -1098,6 +1100,9 @@ function MainCalendar() {
               cells={cells}
               eventsByDate={eventsByDate}
               tasksByDate={tasksByDate}
+              calendars={calendars}
+              taskLists={taskLists}
+              accounts={authStatus.accounts}
               now={now}
               hourHeight={settings.hourHeight ?? 48}
               scrollNonce={scrollNonce}

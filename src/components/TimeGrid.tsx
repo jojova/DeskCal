@@ -1,12 +1,16 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
-import { CalendarEvent, TaskItem } from "../types/calendar";
+import { AccountInfo, CalendarEvent, CalendarInfo, TaskItem, TaskListInfo } from "../types/calendar";
 import { DayCell, parseMinutes } from "../utils/calendar";
+import { AccountAvatar } from "./AccountAvatar";
 
 interface TimeGridProps {
   cells: DayCell[];
   eventsByDate: Record<string, CalendarEvent[]>;
   tasksByDate?: Record<string, TaskItem[]>;
+  calendars?: CalendarInfo[];
+  taskLists?: TaskListInfo[];
+  accounts?: AccountInfo[];
   now: Date;
   hourHeight?: number;
   scrollNonce?: number;
@@ -95,6 +99,9 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   cells,
   eventsByDate,
   tasksByDate = {},
+  calendars = [],
+  taskLists = [],
+  accounts = [],
   now,
   hourHeight = DEFAULT_HOUR_HEIGHT,
   scrollNonce = 0,
@@ -110,6 +117,20 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   const isLight = textTheme === "light";
   const borderColor = isLight ? "border-white/[0.09]" : "border-slate-900/[0.12]";
   const subBorderColor = isLight ? "border-white/[0.04]" : "border-slate-900/[0.05]";
+
+  const showAccountAvatars = accounts.length > 1;
+  const accountById = useMemo(
+    () => new Map(accounts.map((a) => [a.id, a])),
+    [accounts]
+  );
+  const calendarAccountById = useMemo(
+    () => new Map(calendars.map((c) => [c.id, accountById.get(c.accountId)])),
+    [calendars, accountById]
+  );
+  const taskListAccountById = useMemo(
+    () => new Map(taskLists.map((l) => [l.id, accountById.get(l.accountId)])),
+    [taskLists, accountById]
+  );
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const nowTop = (nowMinutes / 60) * hourHeight;
@@ -247,7 +268,11 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                     idx < cells.length - 1 ? `border-r ${borderColor}` : ""
                   }`}
                 >
-                  {allDayEvents.map((ev) => (
+                  {allDayEvents.map((ev) => {
+                    const evAcc = showAccountAvatars
+                      ? calendarAccountById.get(ev.calendarId)
+                      : undefined;
+                    return (
                     <button
                       key={`${ev.calendarId}-${ev.id}`}
                       type="button"
@@ -264,10 +289,16 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                         className="h-2.5 w-[3px] shrink-0 rounded-full"
                         style={{ backgroundColor: ev.color }}
                       />
-                      <span className="truncate">{ev.title}</span>
+                      <span className="truncate flex-1">{ev.title}</span>
+                      {evAcc && <AccountAvatar account={evAcc} size="xs" className="opacity-85" />}
                     </button>
-                  ))}
-                  {dayTasks.map((task) => (
+                    );
+                  })}
+                  {dayTasks.map((task) => {
+                    const taskAcc = showAccountAvatars
+                      ? taskListAccountById.get(task.taskListId)
+                      : undefined;
+                    return (
                     <button
                       key={`task-${task.taskListId}-${task.id}`}
                       type="button"
@@ -288,9 +319,11 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                       ) : (
                         <Circle className="h-3 w-3 shrink-0 text-sky-400" />
                       )}
-                      <span className="truncate">{task.title}</span>
+                      <span className="truncate flex-1">{task.title}</span>
+                      {taskAcc && <AccountAvatar account={taskAcc} size="xs" className="opacity-85" />}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               );
             })}
@@ -452,6 +485,13 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                               </div>
                             )}
                           </div>
+                        )}
+                        {showAccountAvatars && calendarAccountById.get(ev.calendarId) && (
+                          <AccountAvatar
+                            account={calendarAccountById.get(ev.calendarId)}
+                            size="xs"
+                            className="self-start mt-0.5 opacity-85"
+                          />
                         )}
                       </button>
                     );
