@@ -159,30 +159,30 @@ function MainCalendar() {
     }
   }, []);
 
-  // Keep current time synced to the minute (aligned with system clock + wake/focus)
+  // Keep current time synced to the minute (1s check, only re-renders when minute changes)
   useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout>;
     let lastMinuteKey = -1;
 
     const syncClock = () => {
       const d = new Date();
-      const key = d.getFullYear() * 1_000_000 + d.getMonth() * 10_000 + d.getDate() * 100 + d.getHours() * 60 + d.getMinutes();
+      const key =
+        ((d.getFullYear() * 12 + d.getMonth()) * 31 + d.getDate()) * 1440 +
+        d.getHours() * 60 +
+        d.getMinutes();
       if (key !== lastMinuteKey) {
         lastMinuteKey = key;
         setNow(d);
       }
-      const msUntilNextMinute = 60_000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50;
-      timeoutId = setTimeout(syncClock, Math.min(msUntilNextMinute, 15_000));
     };
 
     syncClock();
-    const onWake = () => syncClock();
-    window.addEventListener("focus", onWake);
-    document.addEventListener("visibilitychange", onWake);
+    const timer = setInterval(syncClock, 1000);
+    window.addEventListener("focus", syncClock);
+    document.addEventListener("visibilitychange", syncClock);
     return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener("focus", onWake);
-      document.removeEventListener("visibilitychange", onWake);
+      clearInterval(timer);
+      window.removeEventListener("focus", syncClock);
+      document.removeEventListener("visibilitychange", syncClock);
     };
   }, []);
 
