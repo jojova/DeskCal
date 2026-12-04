@@ -839,7 +839,11 @@ function MainCalendar() {
         >
           <div className="relative flex items-center gap-2 @[680px]:gap-3 whitespace-nowrap min-w-0">
             {activeTab === "tasks" ? (
-              <h1 className="text-base @[680px]:text-xl font-semibold tracking-tight truncate">
+              <h1
+                className={`text-base @[680px]:text-xl font-semibold tracking-tight truncate ${
+                  status.editMode ? "px-2 -ml-2 min-w-[145px] @[680px]:min-w-[180px]" : ""
+                }`}
+              >
                 Tasks
               </h1>
             ) : status.editMode ? (
@@ -847,14 +851,14 @@ function MainCalendar() {
                 type="button"
                 data-date-picker-trigger="true"
                 onClick={() => setPickerOpen((o) => !o)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-base @[680px]:text-xl font-semibold tracking-tight transition-colors ${
+                className={`inline-flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 -ml-2 min-w-[145px] @[680px]:min-w-[180px] text-base @[680px]:text-xl font-semibold tracking-tight transition-colors ${
                   isLight ? "hover:bg-white/10" : "hover:bg-slate-900/10"
                 }`}
                 title="Jump to date"
               >
                 <span className="truncate">{rangeTitle}</span>
                 <ChevronDown
-                  className={`h-4 w-4 opacity-60 transition-transform ${
+                  className={`h-4 w-4 shrink-0 opacity-60 transition-transform ${
                     pickerOpen ? "rotate-180" : ""
                   }`}
                 />
