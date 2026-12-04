@@ -120,10 +120,18 @@ pub async fn sync_all_tasks(auth: &AuthManager, db: &Database) -> Result<TaskSyn
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             let err = if status.as_u16() == 403 {
-                format!(
-                    "Google Tasks permission required for {}. Sign out and sign back in via Settings.",
-                    acc.email
-                )
+                if body.contains("SERVICE_DISABLED") || body.contains("accessNotConfigured") {
+                    "Google Tasks API is not enabled in your Google Cloud project. Enable 'Google Tasks API' in Google Cloud Console and retry.".to_string()
+                } else if body.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+                    || body.contains("insufficientPermissions")
+                {
+                    format!(
+                        "Google Tasks permission required for {}. Sign out and sign back in via Settings (ensure Tasks access is checked).",
+                        acc.email
+                    )
+                } else {
+                    format!("Google Tasks 403 for {}: {body}", acc.email)
+                }
             } else {
                 format!("Google Tasks lists error ({status}): {body}")
             };
