@@ -18,6 +18,7 @@ interface SettingsDrawerProps {
   lastSyncAt: string | null;
   syncing: boolean;
   onUpdate: (patch: Partial<DeskCalSettings>) => void;
+  onResetLayout?: () => void;
   onSelectMonitor: (index: number) => void;
   onReattach: () => void;
   onSaveOAuth: (clientId: string, clientSecret?: string) => Promise<void>;
@@ -38,6 +39,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   calendars,
   lastSyncAt,
   onUpdate,
+  onResetLayout,
   onSelectMonitor,
   onReattach,
   onSaveOAuth,
@@ -424,14 +426,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <button
                 type="button"
-                onClick={() =>
-                  onUpdate({
-                    leftMargin: 210,
-                    rightMargin: 28,
-                    topMargin: 24,
-                    bottomMargin: 24,
-                  })
-                }
+                onClick={() => {
+                  if (onResetLayout) {
+                    onResetLayout();
+                  } else {
+                    onUpdate({
+                      leftMargin: 210,
+                      rightMargin: 28,
+                      topMargin: 24,
+                      bottomMargin: 24,
+                    });
+                  }
+                }}
                 className="inline-flex w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10"
               >
                 Reset Window Position

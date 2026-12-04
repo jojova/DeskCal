@@ -452,6 +452,64 @@ function MainCalendar() {
     setScrollNonce((n) => n + 1);
   };
 
+  const animateResetLayout = () => {
+    const start = {
+      left: settings.leftMargin,
+      right: settings.rightMargin,
+      top: settings.topMargin,
+      bottom: settings.bottomMargin,
+    };
+    const target = {
+      left: DEFAULT_SETTINGS.leftMargin,
+      right: DEFAULT_SETTINGS.rightMargin,
+      top: DEFAULT_SETTINGS.topMargin,
+      bottom: DEFAULT_SETTINGS.bottomMargin,
+    };
+    if (
+      start.left === target.left &&
+      start.right === target.right &&
+      start.top === target.top &&
+      start.bottom === target.bottom
+    ) {
+      return;
+    }
+
+    const duration = 240;
+    const t0 = performance.now();
+    let ipcInFlight = false;
+
+    const step = (nowMs: number) => {
+      const progress = Math.min(1, (nowMs - t0) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const left = Math.round(start.left + (target.left - start.left) * eased);
+      const right = Math.round(start.right + (target.right - start.right) * eased);
+      const top = Math.round(start.top + (target.top - start.top) * eased);
+      const bottom = Math.round(start.bottom + (target.bottom - start.bottom) * eased);
+
+      if (progress < 1) {
+        if (!ipcInFlight) {
+          ipcInFlight = true;
+          invoke("set_window_margins", { left, right, top, bottom })
+            .catch(() => {})
+            .finally(() => {
+              ipcInFlight = false;
+            });
+        }
+        requestAnimationFrame(step);
+      } else {
+        setSettings((prev) => ({
+          ...prev,
+          leftMargin: target.left,
+          rightMargin: target.right,
+          topMargin: target.top,
+          bottomMargin: target.bottom,
+        }));
+      }
+    };
+
+    requestAnimationFrame(step);
+  };
+
   const adjustZoom = (delta: number) => {
     setSettings((prev) => ({
       ...prev,
@@ -993,6 +1051,7 @@ function MainCalendar() {
           lastSyncAt={lastSyncAt}
           syncing={syncing}
           onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          onResetLayout={animateResetLayout}
           onSelectMonitor={(index) =>
             invoke("set_target_monitor", {
               monitorIndex: index,
