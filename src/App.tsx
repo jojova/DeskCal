@@ -609,8 +609,8 @@ function MainCalendar() {
       <div
         className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border p-3 @[680px]:p-5 backdrop-blur-md transition-colors ${
           isLight
-            ? "border-sky-300/45 text-white"
-            : "border-sky-500/45 text-slate-900"
+            ? "border-sky-300/65 text-white"
+            : "border-sky-500/60 text-slate-900"
         }`}
         style={{
           backgroundColor: isLight
