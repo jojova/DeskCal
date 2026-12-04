@@ -28,6 +28,7 @@ export interface AccountInfo {
   id: string;
   email: string;
   name?: string | null;
+  picture?: string | null;
 }
 
 export interface CalendarInfo {

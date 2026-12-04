@@ -1,7 +1,8 @@
-import React, { useState } from "react";
-import { CheckCircle2, Circle, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, Circle, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { AccountInfo, TaskInput, TaskItem, TaskListInfo } from "../types/calendar";
 import { toIsoDate } from "../utils/calendar";
+import { AccountAvatar } from "./AccountAvatar";
 
 interface TasksDrawerProps {
   tasks: TaskItem[];
@@ -37,6 +38,23 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
   );
   const [showCompleted, setShowCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [listMenuOpen, setListMenuOpen] = useState(false);
+  const listMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!listMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (listMenuRef.current && !listMenuRef.current.contains(e.target as Node)) {
+        setListMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [listMenuOpen]);
+
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const listById = new Map(taskLists.map((l) => [l.id, l]));
+  const showAccountAvatars = accounts.length > 1;
 
   const todayIso = toIsoDate(new Date());
   const pending = tasks.filter((t) => !t.completed);
@@ -138,23 +156,59 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
               className="rounded-md border border-white/15 bg-slate-950/60 px-2 py-1 text-[11px] text-white/80 outline-none focus:border-sky-400"
             />
             {taskLists.length > 1 && (
-              <select
-                value={effectiveListId}
-                onChange={(e) => setSelectedListId(e.target.value)}
-                className="flex-1 min-w-0 rounded-md border border-white/15 bg-slate-800 px-2 py-1 text-[11px] text-white/85 outline-none focus:border-sky-400"
-              >
-                {taskLists.map((l) => {
-                  const accEmail =
-                    accounts.length > 1
-                      ? accounts.find((a) => a.id === l.accountId)?.email
-                      : undefined;
+              <div ref={listMenuRef} className="relative flex-1 min-w-0">
+                {(() => {
+                  const selectedList =
+                    taskLists.find((l) => l.id === effectiveListId) ?? taskLists[0];
+                  const selectedAcc = selectedList
+                    ? accountById.get(selectedList.accountId)
+                    : undefined;
                   return (
-                    <option key={l.id} value={l.id}>
-                      {accEmail ? `${l.title} (${accEmail})` : l.title}
-                    </option>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setListMenuOpen((v) => !v)}
+                        className="flex w-full items-center justify-between gap-1.5 rounded-md border border-white/15 bg-slate-800 px-2 py-1 text-[11px] text-white/90 hover:bg-slate-700/80 outline-none focus:border-sky-400"
+                        title={selectedAcc?.email}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {showAccountAvatars && <AccountAvatar account={selectedAcc} size="xs" />}
+                          <span className="truncate">{selectedList?.title ?? "Local"}</span>
+                        </span>
+                        <ChevronDown className="h-3 w-3 shrink-0 text-white/50" />
+                      </button>
+
+                      {listMenuOpen && (
+                        <div className="absolute right-0 top-full z-20 mt-1 w-full min-w-[180px] rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-md">
+                          {taskLists.map((l) => {
+                            const acc = accountById.get(l.accountId);
+                            const isSelected = l.id === effectiveListId;
+                            return (
+                              <button
+                                key={l.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedListId(l.id);
+                                  setListMenuOpen(false);
+                                }}
+                                title={acc?.email}
+                                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition-colors ${
+                                  isSelected
+                                    ? "bg-sky-400/20 text-sky-200"
+                                    : "text-white/85 hover:bg-white/10"
+                                }`}
+                              >
+                                {showAccountAvatars && <AccountAvatar account={acc} size="sm" />}
+                                <span className="flex-1 truncate font-medium">{l.title}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
                   );
-                })}
-              </select>
+                })()}
+              </div>
             )}
           </div>
         </form>
@@ -169,6 +223,8 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
             pending.map((task) => {
               const isOverdue = Boolean(task.dueDate && task.dueDate < todayIso);
               const isDueToday = task.dueDate === todayIso;
+              const taskList = listById.get(task.taskListId);
+              const taskAcc = taskList ? accountById.get(taskList.accountId) : undefined;
               return (
                 <div
                   key={`${task.taskListId}-${task.id}`}
@@ -200,14 +256,19 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteTask(task).catch(() => {})}
-                    className="opacity-0 group-hover:opacity-100 shrink-0 rounded p-1 text-white/45 hover:bg-rose-500/20 hover:text-rose-300 transition-opacity"
-                    title="Delete task"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                    {showAccountAvatars && taskAcc && (
+                      <AccountAvatar account={taskAcc} size="xs" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTask(task).catch(() => {})}
+                      className="opacity-0 group-hover:opacity-100 rounded p-1 text-white/45 hover:bg-rose-500/20 hover:text-rose-300 transition-opacity"
+                      title="Delete task"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               );
             })
@@ -225,32 +286,41 @@ export const TasksDrawer: React.FC<TasksDrawerProps> = ({
               </button>
               {showCompleted && (
                 <div className="mt-1 space-y-1">
-                  {completed.map((task) => (
-                    <div
-                      key={`${task.taskListId}-${task.id}`}
-                      className="group flex items-start gap-2 rounded-xl px-2.5 py-1.5 opacity-60 hover:bg-white/5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onToggleTask(task).catch(() => {})}
-                        className="mt-0.5 shrink-0 text-sky-400"
-                        title="Mark incomplete"
+                  {completed.map((task) => {
+                    const taskList = listById.get(task.taskListId);
+                    const taskAcc = taskList ? accountById.get(taskList.accountId) : undefined;
+                    return (
+                      <div
+                        key={`${task.taskListId}-${task.id}`}
+                        className="group flex items-start gap-2 rounded-xl px-2.5 py-1.5 opacity-60 hover:bg-white/5"
                       >
-                        <CheckCircle2 className="h-4 w-4" />
-                      </button>
-                      <span className="flex-1 min-w-0 text-xs line-through text-white/70 break-words">
-                        {task.title}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(task).catch(() => {})}
-                        className="opacity-0 group-hover:opacity-100 shrink-0 rounded p-1 text-white/45 hover:text-rose-300"
-                        title="Delete task"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => onToggleTask(task).catch(() => {})}
+                          className="mt-0.5 shrink-0 text-sky-400"
+                          title="Mark incomplete"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                        </button>
+                        <span className="flex-1 min-w-0 text-xs line-through text-white/70 break-words">
+                          {task.title}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                          {showAccountAvatars && taskAcc && (
+                            <AccountAvatar account={taskAcc} size="xs" />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTask(task).catch(() => {})}
+                            className="opacity-0 group-hover:opacity-100 rounded p-1 text-white/45 hover:text-rose-300"
+                            title="Delete task"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { Trash2, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ChevronDown, Trash2, X } from "lucide-react";
 import { AccountInfo, CalendarEvent, CalendarInfo, EventInput } from "../types/calendar";
+import { AccountAvatar } from "./AccountAvatar";
 
 interface EventModalProps {
   initialDate: string;
@@ -45,6 +46,22 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [location, setLocation] = useState(existingEvent?.location ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [calMenuOpen, setCalMenuOpen] = useState(false);
+  const calMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!calMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (calMenuRef.current && !calMenuRef.current.contains(e.target as Node)) {
+        setCalMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [calMenuOpen]);
+
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const showAccountAvatars = accounts.length > 1;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,28 +134,102 @@ export const EventModal: React.FC<EventModalProps> = ({
           />
 
           {calendars.length > 0 && !existingEvent && (
-            <select
-              value={calendarId}
-              onChange={(e) => setCalendarId(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-slate-800 px-3 py-1.5 text-xs text-white outline-none focus:border-sky-400"
-            >
-              {calendars
-                .filter((c) => c.selected)
-                .map((cal) => {
-                  const accEmail =
-                    accounts.length > 1
-                      ? accounts.find((a) => a.id === cal.accountId)?.email
-                      : undefined;
-                  return (
-                    <option key={cal.id} value={cal.id}>
-                      {accEmail ? `${accEmail} — ` : ""}
-                      {cal.summary}
-                      {cal.primaryCal ? " (Primary)" : ""}
-                    </option>
-                  );
-                })}
-              <option value="local">Local Only (Offline)</option>
-            </select>
+            <div ref={calMenuRef} className="relative">
+              {(() => {
+                const selectedCal = calendars.find((c) => c.id === calendarId);
+                const selectedAcc = selectedCal
+                  ? accountById.get(selectedCal.accountId)
+                  : undefined;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCalMenuOpen((v) => !v)}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-white/15 bg-slate-800 px-3 py-1.5 text-xs text-white outline-none hover:bg-slate-700/80 focus:border-sky-400"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {selectedCal ? (
+                          <>
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: selectedCal.backgroundColor }}
+                            />
+                            <span className="truncate">
+                              {selectedCal.summary}
+                              {selectedCal.primaryCal ? " (Primary)" : ""}
+                            </span>
+                          </>
+                        ) : (
+                          <span>Local Only (Offline)</span>
+                        )}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {showAccountAvatars && selectedAcc && (
+                          <AccountAvatar account={selectedAcc} size="sm" />
+                        )}
+                        <ChevronDown className="h-3.5 w-3.5 text-white/50" />
+                      </span>
+                    </button>
+
+                    {calMenuOpen && (
+                      <div className="absolute left-0 top-full z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-md">
+                        {calendars
+                          .filter((c) => c.selected)
+                          .map((cal) => {
+                            const acc = accountById.get(cal.accountId);
+                            const isSelected = cal.id === calendarId;
+                            return (
+                              <button
+                                key={cal.id}
+                                type="button"
+                                onClick={() => {
+                                  setCalendarId(cal.id);
+                                  setCalMenuOpen(false);
+                                }}
+                                title={acc?.email}
+                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                  isSelected
+                                    ? "bg-sky-400/20 text-sky-200"
+                                    : "text-white/85 hover:bg-white/10"
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: cal.backgroundColor }}
+                                  />
+                                  <span className="truncate">
+                                    {cal.summary}
+                                    {cal.primaryCal ? " (Primary)" : ""}
+                                  </span>
+                                </span>
+                                {showAccountAvatars && acc && (
+                                  <AccountAvatar account={acc} size="sm" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCalendarId("local");
+                            setCalMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                            calendarId === "local"
+                              ? "bg-sky-400/20 text-sky-200"
+                              : "text-white/75 hover:bg-white/10"
+                          }`}
+                        >
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-white/30" />
+                          <span>Local Only (Offline)</span>
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           )}
 
           <div className="grid grid-cols-2 gap-2">

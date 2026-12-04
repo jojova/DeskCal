@@ -9,6 +9,7 @@ pub struct AccountInfo {
     pub id: String,
     pub email: String,
     pub name: Option<String>,
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,7 +82,8 @@ impl Database {
             CREATE TABLE IF NOT EXISTS google_accounts (
                 id TEXT PRIMARY KEY,
                 email TEXT NOT NULL,
-                name TEXT
+                name TEXT,
+                picture TEXT
             );
             CREATE TABLE IF NOT EXISTS calendars (
                 id TEXT PRIMARY KEY,
@@ -133,6 +135,10 @@ impl Database {
         )
         .map_err(|e| format!("Failed to initialize SQLite schema: {e}"))?;
 
+        let _ = conn.execute(
+            "ALTER TABLE google_accounts ADD COLUMN picture TEXT",
+            [],
+        );
         let _ = conn.execute(
             "ALTER TABLE calendars ADD COLUMN account_id TEXT NOT NULL DEFAULT 'default'",
             [],
@@ -364,7 +370,7 @@ impl Database {
     pub fn list_accounts(&self) -> Result<Vec<AccountInfo>, String> {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         let mut stmt = conn
-            .prepare("SELECT id, email, name FROM google_accounts ORDER BY email ASC")
+            .prepare("SELECT id, email, name, picture FROM google_accounts ORDER BY email ASC")
             .map_err(|e| format!("Failed to prepare accounts query: {e}"))?;
         let rows = stmt
             .query_map([], |row| {
@@ -372,6 +378,7 @@ impl Database {
                     id: row.get(0)?,
                     email: row.get(1)?,
                     name: row.get(2)?,
+                    picture: row.get(3)?,
                 })
             })
             .map_err(|e| format!("Failed to query accounts: {e}"))?;
@@ -382,12 +389,13 @@ impl Database {
     pub fn upsert_account(&self, acc: &AccountInfo) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         conn.execute(
-            "INSERT INTO google_accounts (id, email, name)
-             VALUES (?1, ?2, ?3)
+            "INSERT INTO google_accounts (id, email, name, picture)
+             VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(id) DO UPDATE SET
                email = excluded.email,
-               name = excluded.name",
-            params![acc.id, acc.email, acc.name],
+               name = COALESCE(excluded.name, google_accounts.name),
+               picture = COALESCE(excluded.picture, google_accounts.picture)",
+            params![acc.id, acc.email, acc.name, acc.picture],
         )
         .map_err(|e| format!("Failed to upsert account '{}': {e}", acc.email))?;
         Ok(())

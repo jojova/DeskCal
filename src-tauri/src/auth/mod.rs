@@ -57,6 +57,7 @@ struct TokenErrorResponse {
 struct UserInfoResponse {
     email: Option<String>,
     name: Option<String>,
+    picture: Option<String>,
 }
 
 impl AuthManager {
@@ -87,6 +88,7 @@ impl AuthManager {
                 id: "default".to_string(),
                 email: "Primary Google Account".to_string(),
                 name: None,
+                picture: None,
             }]);
         }
         Ok(accounts)
@@ -251,7 +253,7 @@ impl AuthManager {
             .map_err(|e| format!("Failed to parse token response: {e}"))?;
 
         let userinfo = self.fetch_userinfo(&tokens.access_token).await;
-        let (account_id, email, name) = match userinfo {
+        let (account_id, email, name, picture) = match userinfo {
             Ok(info) => {
                 let email = info
                     .email
@@ -259,11 +261,13 @@ impl AuthManager {
                     .unwrap_or_else(|| "default".to_string());
                 let id = email.to_lowercase();
                 let name = info.name.filter(|s| !s.trim().is_empty());
-                (id, email, name)
+                let picture = info.picture.filter(|s| !s.trim().is_empty());
+                (id, email, name, picture)
             }
             Err(_) => (
                 "default".to_string(),
                 "Primary Google Account".to_string(),
+                None,
                 None,
             ),
         };
@@ -276,6 +280,7 @@ impl AuthManager {
             id: account_id.clone(),
             email,
             name,
+            picture,
         })?;
 
         let ttl = tokens.expires_in.unwrap_or(3600).saturating_sub(60);
@@ -362,6 +367,22 @@ impl AuthManager {
                     expires_at: Instant::now() + Duration::from_secs(ttl),
                 },
             );
+        }
+
+        // Lazily backfill profile picture for accounts signed in before `picture` existed
+        if account_id != "default" {
+            if let Ok(accs) = db.list_accounts() {
+                if let Some(acc) = accs.into_iter().find(|a| a.id == account_id && a.picture.is_none()) {
+                    if let Ok(info) = self.fetch_userinfo(&tokens.access_token).await {
+                        let _ = db.upsert_account(&AccountInfo {
+                            id: acc.id,
+                            email: acc.email,
+                            name: info.name.filter(|s| !s.trim().is_empty()).or(acc.name),
+                            picture: info.picture.filter(|s| !s.trim().is_empty()),
+                        });
+                    }
+                }
+            }
         }
 
         Ok(tokens.access_token)

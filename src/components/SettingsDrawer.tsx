@@ -8,6 +8,7 @@ import {
   MonitorInfo,
   WallpaperStatus,
 } from "../types/calendar";
+import { AccountAvatar } from "./AccountAvatar";
 
 interface SettingsDrawerProps {
   settings: DeskCalSettings;
@@ -295,9 +296,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         key={acc.id}
                         className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5"
                       >
-                        <span className="truncate text-[11px] font-medium text-white/85">
-                          {acc.email}
-                        </span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <AccountAvatar account={acc} size="md" />
+                          <span className="truncate text-[11px] font-medium text-white/85">
+                            {acc.email}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           disabled={authBusy}
@@ -340,9 +344,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             if (accCals.length === 0) return null;
                             return (
                               <div key={acc.id} className="space-y-1">
-                                <p className="px-1.5 text-[10px] font-semibold text-white/45 truncate">
-                                  {acc.email}
-                                </p>
+                                <div className="flex items-center gap-1.5 px-1.5">
+                                  <AccountAvatar account={acc} size="xs" />
+                                  <p className="text-[10px] font-semibold text-white/45 truncate">
+                                    {acc.email}
+                                  </p>
+                                </div>
                                 {accCals.map((cal) => (
                                   <label
                                     key={cal.id}
