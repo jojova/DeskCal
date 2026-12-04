@@ -159,10 +159,31 @@ function MainCalendar() {
     }
   }, []);
 
-  // Keep "today" fresh across midnight
+  // Keep current time synced to the minute (aligned with system clock + wake/focus)
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
+    let timeoutId: ReturnType<typeof setTimeout>;
+    let lastMinuteKey = -1;
+
+    const syncClock = () => {
+      const d = new Date();
+      const key = d.getFullYear() * 1_000_000 + d.getMonth() * 10_000 + d.getDate() * 100 + d.getHours() * 60 + d.getMinutes();
+      if (key !== lastMinuteKey) {
+        lastMinuteKey = key;
+        setNow(d);
+      }
+      const msUntilNextMinute = 60_000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50;
+      timeoutId = setTimeout(syncClock, Math.min(msUntilNextMinute, 15_000));
+    };
+
+    syncClock();
+    const onWake = () => syncClock();
+    window.addEventListener("focus", onWake);
+    document.addEventListener("visibilitychange", onWake);
+    return () => {
+      clearTimeout(timeoutId);
+      window.removeEventListener("focus", onWake);
+      document.removeEventListener("visibilitychange", onWake);
+    };
   }, []);
 
   // Persist UI settings
