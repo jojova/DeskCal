@@ -79,7 +79,7 @@ export interface SyncSummary {
   lastSyncAt: string;
 }
 
-export type CalendarView = "day" | "week" | "month";
+export type CalendarView = "day" | "week" | "month" | "tasks";
 
 export interface DeskCalSettings {
   leftMargin: number;

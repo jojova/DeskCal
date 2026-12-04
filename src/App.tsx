@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +19,7 @@ import { DateJumpPopover } from "./components/DateJumpPopover";
 import { EventModal } from "./components/EventModal";
 import { MonthGrid } from "./components/MonthGrid";
 import { SettingsDrawer } from "./components/SettingsDrawer";
-import { TasksDrawer } from "./components/TasksDrawer";
+import { TasksBoard } from "./components/TasksBoard";
 import { TimeGrid } from "./components/TimeGrid";
 import {
   AuthStatus,
@@ -945,13 +944,14 @@ function MainCalendar() {
                       ["day", "Day"],
                       ["week", "Week"],
                       ["month", "Month"],
+                      ["tasks", "Tasks"],
                     ] as [CalendarView, string][]
                   ).map(([mode, label]) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => setSettings((prev) => ({ ...prev, viewMode: mode }))}
-                      className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors ${
                         settings.viewMode === mode
                           ? "bg-sky-400 text-slate-950 font-semibold"
                           : isLight
@@ -961,6 +961,17 @@ function MainCalendar() {
                     >
                       <span className="hidden @[560px]:inline">{label}</span>
                       <span className="@[560px]:hidden">{label[0]}</span>
+                      {mode === "tasks" && pendingTaskCount > 0 && (
+                        <span
+                          className={`rounded-full px-1 text-[9px] font-bold leading-tight ${
+                            settings.viewMode === "tasks"
+                              ? "bg-slate-950/20 text-slate-950"
+                              : "bg-sky-400/25 text-sky-300"
+                          }`}
+                        >
+                          {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1012,30 +1023,6 @@ function MainCalendar() {
                   <button
                     type="button"
                     onClick={() => {
-                      setSettingsOpen(false);
-                      setTasksOpen((v) => !v);
-                    }}
-                    className={`relative rounded-lg p-1.5 transition-colors ${
-                      tasksOpen
-                        ? "bg-sky-400/20 text-sky-300"
-                        : isLight
-                        ? "hover:bg-white/10"
-                        : "hover:bg-slate-900/10"
-                    }`}
-                    title="Tasks"
-                  >
-                    <CheckSquare className="h-4 w-4" />
-                    {pendingTaskCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-400 px-1 text-[9px] font-bold text-slate-950">
-                        {pendingTaskCount > 9 ? "9+" : pendingTaskCount}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTasksOpen(false);
                       setSettingsOpen(true);
                     }}
                     className={`rounded-lg p-1.5 transition-colors ${
@@ -1073,9 +1060,24 @@ function MainCalendar() {
           )}
         </header>
 
-        {/* Google Calendar-style Day / Week / Month View */}
+        {/* Google Calendar-style Day / Week / Month / Tasks View */}
         <div className="relative flex flex-1 min-h-0">
-          {settings.viewMode === "month" ? (
+          {settings.viewMode === "tasks" ? (
+            <TasksBoard
+              tasks={tasks}
+              taskLists={taskLists}
+              accounts={authStatus.accounts}
+              signedIn={authStatus.signedIn}
+              syncError={tasksError}
+              syncing={syncing}
+              editMode={status.editMode}
+              textTheme={settings.textTheme}
+              onCreateTask={handleCreateTask}
+              onToggleTask={handleToggleTask}
+              onDeleteTask={handleDeleteTask}
+              onSyncTasks={handleSyncTasks}
+            />
+          ) : settings.viewMode === "month" ? (
             <MonthGrid
               cells={cells}
               eventsByDate={eventsByDate}
@@ -1123,7 +1125,7 @@ function MainCalendar() {
           )}
 
           {/* Floating Bottom-Right Timebar Zoom Pill */}
-          {status.editMode && settings.viewMode !== "month" && (
+          {status.editMode && settings.viewMode !== "month" && settings.viewMode !== "tasks" && (
             <div
               className={`absolute bottom-3 right-4 z-30 inline-flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md opacity-75 transition-opacity hover:opacity-100 ${
                 isLight
@@ -1156,22 +1158,6 @@ function MainCalendar() {
             </div>
           )}
         </div>
-
-        {tasksOpen && (
-          <TasksDrawer
-            tasks={tasks}
-            taskLists={taskLists}
-            accounts={authStatus.accounts}
-            signedIn={authStatus.signedIn}
-            syncError={tasksError}
-            syncing={syncing}
-            onCreateTask={handleCreateTask}
-            onToggleTask={handleToggleTask}
-            onDeleteTask={handleDeleteTask}
-            onSyncTasks={handleSyncTasks}
-            onClose={() => setTasksOpen(false)}
-          />
-        )}
 
         {settingsOpen && (
           <SettingsDrawer
