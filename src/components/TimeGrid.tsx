@@ -100,6 +100,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   onSelectEvent,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const prevScrollNonceRef = useRef(scrollNonce);
   const [scrollbarWidth, setScrollbarWidth] = useState(4);
   const isLight = textTheme === "light";
   const borderColor = isLight ? "border-white/[0.09]" : "border-slate-900/[0.12]";
@@ -122,11 +123,18 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Auto-scroll so the current time sits ~30% from the top (showing what's just passed & what's next)
+  // Auto-scroll so the current time sits ~30% from the top; glide smoothly on Reset
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTop = Math.max(0, nowTop - el.clientHeight * 0.3);
+    const targetTop = Math.max(0, nowTop - el.clientHeight * 0.3);
+    const isReset = prevScrollNonceRef.current !== scrollNonce;
+    prevScrollNonceRef.current = scrollNonce;
+    if (isReset) {
+      el.scrollTo({ top: targetTop, behavior: "smooth" });
+    } else {
+      el.scrollTop = targetTop;
+    }
   }, [cells.length, cells[0]?.isoDate, scrollNonce, hourHeight]);
 
   const hasAllDay = useMemo(
