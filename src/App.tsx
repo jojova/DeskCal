@@ -571,7 +571,7 @@ function MainCalendar() {
   type DragMode = "move" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
 
   const startWindowDrag = (mode: DragMode, e: React.PointerEvent) => {
-    if (!status.editMode || e.button !== 0) return;
+    if (!status.editMode || settingsOpen || modalDate || editingEvent || e.button !== 0) return;
     if (mode === "move" && (e.target as HTMLElement).closest("button, a, input, select")) {
       return;
     }
@@ -727,7 +727,7 @@ function MainCalendar() {
       }}
     >
       <div
-        className={`@container flex flex-col flex-1 min-h-0 rounded-2xl border border-sky-400/90 p-3 @[680px]:p-5 transition-colors ${
+        className={`@container relative flex flex-col flex-1 min-h-0 rounded-2xl border border-sky-400/90 p-3 @[680px]:p-5 transition-colors ${
           settings.panelOpacity > 0 ? "backdrop-blur-md" : ""
         } ${isLight ? "text-white" : "text-slate-900"}`}
         style={{

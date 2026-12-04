@@ -141,7 +141,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-[2px] z-50 flex justify-end rounded-2xl overflow-hidden bg-black/40 backdrop-blur-xs"
+      className="absolute inset-0 z-50 flex justify-end rounded-2xl overflow-hidden bg-black/40 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -462,8 +462,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </section>
           </div>
 
-          <p className="pt-2 text-center text-[11px] text-white/35">
-            Drag header to move · Drag edges to resize · Ctrl+Alt+C to lock
+          <p className="pt-1 text-center text-[11px] text-white/35 whitespace-nowrap">
+            Drag header to move · Drag edges to resize
           </p>
         </div>
       </div>
